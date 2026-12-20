@@ -70,3 +70,18 @@ def test_tokenize_splits_identifiers():
 def test_bm25_finds_the_right_function():
     index = BM25Index(chunk_file(SourceFile("kernel/proc.c", C_SOURCE)))
     assert index.search("which process runs next scheduler")[0].chunk.name == "scheduler"
+
+
+def test_any_language_repo_is_indexed(tmp_path):
+    """Unknown languages are still loaded and chunked (as line windows)."""
+    from repochat.chunker import chunk_files
+    from repochat.loader import load_files
+
+    (tmp_path / "app.js").write_text("function add(a, b) {\n  return a + b;\n}\n")
+    (tmp_path / "Main.java").write_text("class Main {}\n")
+    (tmp_path / "logo.png").write_bytes(b"\x89PNG\x00\x00")
+    (tmp_path / "data.csv").write_text("a,b\n1,2\n")
+    files = load_files(str(tmp_path))
+    assert [f.path for f in files] == ["Main.java", "app.js"]
+    chunks = chunk_files(files)
+    assert {c.kind for c in chunks} == {"window"}

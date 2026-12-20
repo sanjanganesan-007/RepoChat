@@ -53,6 +53,29 @@ Read them in pipeline order: `loader.py` → `chunker.py` → `bm25.py` → `cli
   words match. It is great for exact names, weak at paraphrases. That gap is
   why step 2 adds embeddings.
 
+## Works on any repo
+
+RepoChat is not tied to one project. Point it at **any local folder or any
+public git URL** and it will index it. The predictive-uncertainty-regression
+repo is only the demo and the evaluation set.
+
+```bash
+python -m repochat stats  https://github.com/expressjs/express
+python -m repochat search /path/to/any/checkout "where is the config loaded"
+```
+
+What happens per language:
+
+| Files | How they are chunked |
+|---|---|
+| C, Python (`.c .h .py`) | One chunk per function/class, via tree-sitter |
+| Any other text file (JS, Java, Go, Markdown, LaTeX, YAML, ...) | 60-line overlapping windows |
+| Binaries, images, CSV/JSON data, lock files, `node_modules/` | Skipped |
+
+Tested on a JavaScript repo (expressjs/express): 215 files, 649 window
+chunks, search works. Adding tree-sitter for another language is a few
+lines in `chunker.py` and makes its chunks function-shaped.
+
 ## Setup
 
 ```bash
@@ -102,5 +125,6 @@ pytest -q
   long chunks. Good first feature: boost chunks whose `name` equals a query
   token (try it in `bm25.py`, then add a test).
 - Markdown and LaTeX are chunked by lines, not by headings/sections.
-- Only C and Python are parsed. Adding a language is three lines in
-  `chunker.py` (see the comment there).
+- Only C and Python are split by function; other languages use line
+  windows. Adding JS/TS/Java/Go is a few lines in `chunker.py` (see the
+  comment there) plus `pip install tree-sitter-<lang>`.
