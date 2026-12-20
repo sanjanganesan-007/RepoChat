@@ -4,5 +4,9 @@ tree-sitter-c>=0.24
 tree-sitter-python>=0.25
 rank-bm25>=0.2.2
 
+# Step 2: vector search (local embedding model, no API key)
+fastembed>=0.7
+numpy>=1.26
+
 # Dev
 pytest>=8
