@@ -6,7 +6,7 @@ files and lines they came from. Built as a small, readable RAG
 [predictive-uncertainty-regression](https://github.com/sanjanganesan-007/predictive-uncertainty-regression)
 project (Python code, README and a LaTeX report).
 
-> Status: **Step 1 of 6 done** (load repo, chunk code, keyword search).
+> Status: **Step 2 of 6 done** (load repo, chunk code, keyword search, vector search).
 
 ## How the pieces fit
 
@@ -20,7 +20,7 @@ project (Python code, README and a LaTeX report).
  chunker.py  split on functions/classes (tree-sitter) -> Chunk(path, lines, name, text)
         │
         ├──────────────► bm25.py     keyword search   (done)
-        └──────────────► vectors.py  meaning search   (step 2)
+        └──────────────► vectors.py  meaning search   (done)
                               │
                               ▼
                     hybrid.py  merge both rankings    (step 3)
@@ -38,7 +38,7 @@ project (Python code, README and a LaTeX report).
 ```
 
 Each module does one job and has a docstring at the top explaining it.
-Read them in pipeline order: `loader.py` → `chunker.py` → `bm25.py` → `cli.py`.
+Read them in pipeline order: `loader.py` → `chunker.py` → `bm25.py` → `vectors.py` → `cli.py`.
 
 ### Key ideas
 
@@ -50,8 +50,13 @@ Read them in pipeline order: `loader.py` → `chunker.py` → `bm25.py` → `cli
   into 60-line windows.
 - **BM25 keyword search.** Scores chunks by how many rare query words they
   contain. Identifiers are split (`copy_out` → `copy`, `out`) so partial
-  words match. It is great for exact names, weak at paraphrases. That gap is
-  why step 2 adds embeddings.
+  words match. It is great for exact names, weak at paraphrases.
+- **Vector search.** A small local embedding model (`BAAI/bge-small-en-v1.5`
+  via `fastembed`, CPU only, no API key) turns every chunk into 384 numbers.
+  The question is embedded the same way, and the chunks pointing in the most
+  similar direction win. Vectors are cached in `.repochat_cache/vectors/`,
+  keyed by a hash of the model + chunk texts, so editing the repo rebuilds
+  them automatically. The first run downloads the model (~130 MB).
 
 ## Works on any repo
 
@@ -105,12 +110,30 @@ python -m repochat search https://github.com/sanjanganesan-007/predictive-uncert
 pytest -q
 ```
 
+## Try it (step 2)
+
+```bash
+python -m repochat search data/pur "how is the deep ensemble predictive variance computed" --mode vector
+python -m repochat compare data/pur "interval coverage metric"
+```
+
+`compare` shows both rankings side by side. On this repo each method wins
+some questions, which is exactly why step 3 combines them:
+
+| Question | BM25 #1 | Vector #1 |
+|---|---|---|
+| how is the deep ensemble predictive variance computed | `metrics.py` glue ❌ | `DeepEnsemble` ✅ |
+| interval coverage metric | `README.md` ❌ | `coverage_curve` ✅ |
+| evidence maximisation for alpha and beta | `BayesianLinearRegression` ✅ | `BayesianLinearRegression` ✅ |
+| where is the covariate shift test data generated | `load_diabetes_regions` ✅ | `load_diabetes_regions` ✅ |
+| how do I reproduce all the figures | `run_all.py` ✅ | `run_real.py: plot` ❌ |
+
 ## Roadmap
 
 | Step | What | New files |
 |------|------|-----------|
 | 1 ✅ | Load repo, tree-sitter chunking, BM25 search, CLI | `loader.py`, `chunker.py`, `bm25.py`, `cli.py` |
-| 2 | Embed chunks, vector search, cache the index on disk | `vectors.py` |
+| 2 ✅ | Embed chunks, vector search, cache the vectors on disk | `vectors.py` |
 | 3 | Hybrid retrieval: merge BM25 + vector ranks (reciprocal rank fusion) | `hybrid.py` |
 | 4 | Answer with Claude from the top chunks, with `path:line` citations | `answer.py` |
 | 5 | Streamlit chat UI with clickable sources | `app.py` |
@@ -118,9 +141,6 @@ pytest -q
 
 ## Known limitations / good first features
 
-- **Paraphrased questions miss.** "how is the deep ensemble predictive
-  variance computed" ranks `src/metrics.py` glue first, because the code
-  never uses those exact words together. Vector search (step 2) is the fix.
 - **Exact-name lookups can lose to longer chunks**, because BM25 penalizes
   long chunks. Good first feature: boost chunks whose `name` equals a query
   token (try it in `bm25.py`, then add a test).
