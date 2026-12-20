@@ -1,0 +1,8 @@
+# Step 1: parsing + keyword search
+tree-sitter>=0.25
+tree-sitter-c>=0.24
+tree-sitter-python>=0.25
+rank-bm25>=0.2.2
+
+# Dev
+pytest>=8

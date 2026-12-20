@@ -1,0 +1,7 @@
+__pycache__/
+*.pyc
+.venv/
+.env
+.repochat_cache/
+.pytest_cache/
+data/
