@@ -2,8 +2,9 @@
 
 Ask questions about a GitHub repository and get answers that cite the exact
 files and lines they came from. Built as a small, readable RAG
-(retrieval-augmented generation) system, and evaluated on the
-[xv6](https://github.com/mit-pdos/xv6-riscv) teaching OS.
+(retrieval-augmented generation) system, and evaluated on my own
+[predictive-uncertainty-regression](https://github.com/sanjanganesan-007/predictive-uncertainty-regression)
+project (Python code, README and a LaTeX report).
 
 > Status: **Step 1 of 6 done** (load repo, chunk code, keyword search).
 
@@ -31,7 +32,8 @@ files and lines they came from. Built as a small, readable RAG
                               │
                               ▼
                     app.py     Streamlit chat UI      (step 5)
-                    eval/      questions about xv6 +
+                    eval/      questions about the
+                               target repo +
                                scores for retrieval   (step 6)
 ```
 
@@ -44,8 +46,8 @@ Read them in pipeline order: `loader.py` → `chunker.py` → `bm25.py` → `cli
   into a syntax tree. Each top-level function or class becomes one chunk,
   with the comment just above it. Code between functions (includes, globals,
   structs) becomes "glue" chunks. Chunks over 120 lines are split into
-  overlapping windows. Other files (Makefile, assembly, README) are cut into
-  60-line windows.
+  overlapping windows. Other files (Markdown, LaTeX, Makefile, ...) are cut
+  into 60-line windows.
 - **BM25 keyword search.** Scores chunks by how many rare query words they
   contain. Identifiers are split (`copy_out` → `copy`, `out`) so partial
   words match. It is great for exact names, weak at paraphrases. That gap is
@@ -56,25 +58,25 @@ Read them in pipeline order: `loader.py` → `chunker.py` → `bm25.py` → `cli
 ```bash
 python -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
-git clone --depth 1 https://github.com/mit-pdos/xv6-riscv.git data/xv6-riscv
+git clone --depth 1 https://github.com/sanjanganesan-007/predictive-uncertainty-regression.git data/pur
 ```
 
 ## Try it (step 1)
 
 ```bash
 # How many files and chunks?
-python -m repochat stats data/xv6-riscv
-#   76 files -> 505 chunks (387 functions, 101 glue, 16 windows, 1 class)
+python -m repochat stats data/pur
+#   17 files -> 75 chunks (35 functions, 8 classes, 13 glue, 19 windows)
 
 # See how one file was split
-python -m repochat chunks data/xv6-riscv --file kernel/proc.c
+python -m repochat chunks data/pur --file src/nn_model.py
 
 # Keyword search (add --show to print each chunk)
-python -m repochat search data/xv6-riscv "how does the scheduler pick the next process to run"
-#   #1  kernel/proc.c:421-470  scheduler
+python -m repochat search data/pur "evidence maximisation for alpha and beta"
+#   #1  src/linear_models.py:99-168  BayesianLinearRegression
 
 # A git URL works too (cloned into .repochat_cache/)
-python -m repochat search https://github.com/mit-pdos/xv6-riscv "copyout"
+python -m repochat search https://github.com/sanjanganesan-007/predictive-uncertainty-regression "softplus variance"
 
 # Tests (no network needed)
 pytest -q
@@ -89,14 +91,16 @@ pytest -q
 | 3 | Hybrid retrieval: merge BM25 + vector ranks (reciprocal rank fusion) | `hybrid.py` |
 | 4 | Answer with Claude from the top chunks, with `path:line` citations | `answer.py` |
 | 5 | Streamlit chat UI with clickable sources | `app.py` |
-| 6 | Eval on xv6: ~30 questions with known answer locations; report recall@k for BM25 vs vector vs hybrid | `eval/` |
+| 6 | Eval on predictive-uncertainty-regression: ~30 questions with known answer locations; report recall@k for BM25 vs vector vs hybrid | `eval/` |
 
 ## Known limitations / good first features
 
-- **Exact-name lookups can lose to longer chunks.** Searching `copyout`
-  ranks `either_copyout` above the real `copyout` in `kernel/vm.c`, because
-  BM25 penalizes long chunks. A fix: boost chunks whose `name` equals a query
+- **Paraphrased questions miss.** "how is the deep ensemble predictive
+  variance computed" ranks `src/metrics.py` glue first, because the code
+  never uses those exact words together. Vector search (step 2) is the fix.
+- **Exact-name lookups can lose to longer chunks**, because BM25 penalizes
+  long chunks. Good first feature: boost chunks whose `name` equals a query
   token (try it in `bm25.py`, then add a test).
-- Assembly (`.S`) files are chunked by lines, not by labels.
+- Markdown and LaTeX are chunked by lines, not by headings/sections.
 - Only C and Python are parsed. Adding a language is three lines in
   `chunker.py` (see the comment there).

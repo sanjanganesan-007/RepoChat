@@ -23,7 +23,7 @@ SKIP_DIRS = {".git", "node_modules", "__pycache__", ".venv", "venv", "build", "d
 # File types we index. Anything else is ignored.
 # Add an extension here to index more languages (see chunker.py for parsing).
 TEXT_EXTENSIONS = {
-    ".c", ".h", ".py", ".S", ".s", ".ld", ".md", ".txt", ".pl", ".sh",
+    ".c", ".h", ".py", ".S", ".s", ".ld", ".md", ".txt", ".pl", ".sh", ".tex",
 }
 # Files with no extension that are still worth indexing.
 TEXT_FILENAMES = {"Makefile", "README", "LICENSE"}

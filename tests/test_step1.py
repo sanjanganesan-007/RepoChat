@@ -1,6 +1,6 @@
 """Tests for step 1. Run with: pytest -q
 
-They use tiny in-memory files, so they need no network and no xv6 checkout.
+They use tiny in-memory files, so they need no network and no cloned repo.
 """
 
 from repochat.bm25 import BM25Index, tokenize
