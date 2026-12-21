@@ -1,0 +1,16 @@
+[
+  {"q": "how is the deep ensemble predictive variance computed", "path": "src/nn_model.py", "name": "DeepEnsemble"},
+  {"q": "evidence maximisation for alpha and beta", "path": "src/linear_models.py", "name": "BayesianLinearRegression"},
+  {"q": "interval coverage metric", "path": "src/metrics.py", "name": "coverage_curve"},
+  {"q": "where is the covariate shift test data generated", "path": "src/data.py", "name": "load_diabetes_regions"},
+  {"q": "how do I reproduce all the figures", "path": "run_all.py", "name": ""},
+  {"q": "what loss function trains the neural network", "path": "src/nn_model.py", "name": "gaussian_nll"},
+  {"q": "how are the synthetic training and test points sampled", "path": "src/data.py", "name": "make_synthetic"},
+  {"q": "radial basis function feature map", "path": "src/linear_models.py", "name": "RBFFeatures"},
+  {"q": "how is the negative log likelihood of a prediction scored", "path": "src/metrics.py", "name": "predictive_nll"},
+  {"q": "which region does an input x belong to", "path": "src/data.py", "name": "region_of"},
+  {"q": "student t quantile for prediction intervals", "path": "src/linear_models.py", "name": "gaussian_or_t_quantile"},
+  {"q": "constructed failure where the posterior collapses with an inadequate model class", "path": "run_failure_case.py", "name": "narrow_but_wrong"},
+  {"q": "ordinary least squares with a plug-in noise variance", "path": "src/linear_models.py", "name": "OLSGaussian"},
+  {"q": "what are the true mean function and noise level of the synthetic data", "path": "src/data.py", "name": ["", "f_true", "sigma_true"]}
+]

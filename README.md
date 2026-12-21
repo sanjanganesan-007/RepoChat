@@ -6,7 +6,7 @@ files and lines they came from. Built as a small, readable RAG
 [predictive-uncertainty-regression](https://github.com/sanjanganesan-007/predictive-uncertainty-regression)
 project (Python code, README and a LaTeX report).
 
-> Status: **Step 2 of 6 done** (load repo, chunk code, keyword search, vector search).
+> Status: **Step 3 of 6 done** (load repo, chunk code, keyword + vector + hybrid search).
 
 ## How the pieces fit
 
@@ -23,7 +23,7 @@ project (Python code, README and a LaTeX report).
         └──────────────► vectors.py  meaning search   (done)
                               │
                               ▼
-                    hybrid.py  merge both rankings    (step 3)
+                    hybrid.py  merge both rankings    (done)
                               │
                               ▼
                     answer.py  Claude writes the answer
@@ -38,7 +38,7 @@ project (Python code, README and a LaTeX report).
 ```
 
 Each module does one job and has a docstring at the top explaining it.
-Read them in pipeline order: `loader.py` → `chunker.py` → `bm25.py` → `vectors.py` → `cli.py`.
+Read them in pipeline order: `loader.py` → `chunker.py` → `bm25.py` → `vectors.py` → `hybrid.py` → `cli.py`.
 
 ### Key ideas
 
@@ -57,6 +57,11 @@ Read them in pipeline order: `loader.py` → `chunker.py` → `bm25.py` → `vec
   similar direction win. Vectors are cached in `.repochat_cache/vectors/`,
   keyed by a hash of the model + chunk texts, so editing the repo rebuilds
   them automatically. The first run downloads the model (~130 MB).
+- **Hybrid search (Reciprocal Rank Fusion).** BM25 scores (like 6.97) and
+  cosine similarities (like 0.78) can't be added, so we use only each
+  chunk's *rank*. Each method gives a chunk `1 / (60 + rank)` points; the
+  final score is the sum. A chunk both methods rank well beats one that only
+  one method loves. This is now the default for `search`.
 
 ## Works on any repo
 
@@ -110,23 +115,31 @@ python -m repochat search https://github.com/sanjanganesan-007/predictive-uncert
 pytest -q
 ```
 
-## Try it (step 2)
+## Try it (steps 2 and 3)
 
 ```bash
-python -m repochat search data/pur "how is the deep ensemble predictive variance computed" --mode vector
-python -m repochat compare data/pur "interval coverage metric"
+python -m repochat search  data/pur "how is the deep ensemble predictive variance computed"   # hybrid
+python -m repochat search  data/pur "interval coverage metric" --mode vector                 # or bm25
+python -m repochat compare data/pur "how do I reproduce all the figures"                     # all three
 ```
 
-`compare` shows both rankings side by side. On this repo each method wins
-some questions, which is exactly why step 3 combines them:
+## How well does it find the right code?
 
-| Question | BM25 #1 | Vector #1 |
+`eval/questions.json` holds 14 hand-written questions about the
+predictive-uncertainty-regression repo, each labelled with the function that
+answers it. `python -m eval.retrieval_eval data/pur` checks where that
+function lands in each method's top 5:
+
+| Method | Right chunk at #1 | Right chunk in top 5 |
 |---|---|---|
-| how is the deep ensemble predictive variance computed | `metrics.py` glue ❌ | `DeepEnsemble` ✅ |
-| interval coverage metric | `README.md` ❌ | `coverage_curve` ✅ |
-| evidence maximisation for alpha and beta | `BayesianLinearRegression` ✅ | `BayesianLinearRegression` ✅ |
-| where is the covariate shift test data generated | `load_diabetes_regions` ✅ | `load_diabetes_regions` ✅ |
-| how do I reproduce all the figures | `run_all.py` ✅ | `run_real.py: plot` ❌ |
+| BM25 (keywords) | 4 / 14 | 9 / 14 |
+| Vector (meaning) | 8 / 14 | 10 / 14 |
+| **Hybrid (RRF)** | **8 / 14** | **11 / 14** |
+
+Hybrid ties vector on #1 and finds the most answers in the top 5, which is
+what matters once Claude reads the top 5 (step 4). Three questions are missed
+by every method (e.g. "what loss function trains the neural network" should
+find `gaussian_nll`), a good target for better chunk text later.
 
 ## Roadmap
 
@@ -134,7 +147,7 @@ some questions, which is exactly why step 3 combines them:
 |------|------|-----------|
 | 1 ✅ | Load repo, tree-sitter chunking, BM25 search, CLI | `loader.py`, `chunker.py`, `bm25.py`, `cli.py` |
 | 2 ✅ | Embed chunks, vector search, cache the vectors on disk | `vectors.py` |
-| 3 | Hybrid retrieval: merge BM25 + vector ranks (reciprocal rank fusion) | `hybrid.py` |
+| 3 ✅ | Hybrid retrieval: merge BM25 + vector ranks (reciprocal rank fusion), first eval | `hybrid.py`, `eval/` |
 | 4 | Answer with Claude from the top chunks, with `path:line` citations | `answer.py` |
 | 5 | Streamlit chat UI with clickable sources | `app.py` |
 | 6 | Eval on predictive-uncertainty-regression: ~30 questions with known answer locations; report recall@k for BM25 vs vector vs hybrid | `eval/` |

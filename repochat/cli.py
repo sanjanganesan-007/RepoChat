@@ -2,9 +2,10 @@
 
     python -m repochat stats   <repo>
     python -m repochat chunks  <repo> --file src/nn_model.py
-    python -m repochat search  <repo> "question"                 # BM25 (keywords)
-    python -m repochat search  <repo> "question" --mode vector   # embeddings
-    python -m repochat compare <repo> "question"                 # both, side by side
+    python -m repochat search  <repo> "question"                 # hybrid (default)
+    python -m repochat search  <repo> "question" --mode bm25     # keywords only
+    python -m repochat search  <repo> "question" --mode vector   # meaning only
+    python -m repochat compare <repo> "question"                 # all three, side by side
 
 <repo> is a local folder or a git URL.
 """
@@ -16,6 +17,7 @@ from collections import Counter
 
 from repochat.bm25 import BM25Index, SearchResult
 from repochat.chunker import Chunk, chunk_files
+from repochat.hybrid import HybridIndex
 from repochat.loader import load_files
 
 
@@ -56,25 +58,35 @@ def cmd_chunks(args: argparse.Namespace) -> None:
 
 def cmd_search(args: argparse.Namespace) -> None:
     chunks = _load_chunks(args.repo)
-    index = BM25Index(chunks) if args.mode == "bm25" else _vector_index(chunks)
+    if args.mode == "bm25":
+        index = BM25Index(chunks)
+    elif args.mode == "vector":
+        index = _vector_index(chunks)
+    else:
+        index = HybridIndex(BM25Index(chunks), _vector_index(chunks))
     _print_results(index.search(args.query, k=args.k), args.show)
 
 
 def cmd_compare(args: argparse.Namespace) -> None:
-    """Print BM25 and vector top-k next to each other to see where they differ."""
+    """Print BM25, vector and hybrid top-k in columns to see where they differ."""
     chunks = _load_chunks(args.repo)
-    bm25 = BM25Index(chunks).search(args.query, k=args.k)
-    vec = _vector_index(chunks).search(args.query, k=args.k)
-    width = 45
-    print(f"\n{'BM25 (keywords)':<{width}} vector (meaning)")
+    bm25, vectors = BM25Index(chunks), _vector_index(chunks)
+    columns = {
+        "BM25 (keywords)": bm25.search(args.query, k=args.k),
+        "vector (meaning)": vectors.search(args.query, k=args.k),
+        "hybrid (RRF)": HybridIndex(bm25, vectors).search(args.query, k=args.k),
+    }
+    width = 38
+    print()
+    print("".join(f"{title:<{width}}" for title in columns))
     for i in range(args.k):
-        left = _label(bm25[i].chunk) if i < len(bm25) else ""
-        right = _label(vec[i].chunk) if i < len(vec) else ""
-        print(f"{i + 1}. {left:<{width - 3}} {i + 1}. {right}")
+        cells = [_label(r[i].chunk) if i < len(r) else "" for r in columns.values()]
+        print("".join(f"{i + 1}. {cell[: width - 4]:<{width - 3}}" for cell in cells))
 
 
 def _label(c: Chunk) -> str:
-    return f"{c.path}:{c.start_line} {c.name}".strip()
+    """Short label for a column: file name, start line, function name."""
+    return f"{c.path.split('/')[-1]}:{c.start_line} {c.name}".strip()
 
 
 def main() -> None:
@@ -93,12 +105,12 @@ def main() -> None:
     s = sub.add_parser("search", help="search the repo")
     s.add_argument("repo")
     s.add_argument("query")
-    s.add_argument("--mode", choices=["bm25", "vector"], default="bm25")
+    s.add_argument("--mode", choices=["hybrid", "bm25", "vector"], default="hybrid")
     s.add_argument("-k", type=int, default=5, help="number of results")
     s.add_argument("--show", action="store_true", help="print the start of each chunk")
     s.set_defaults(func=cmd_search)
 
-    s = sub.add_parser("compare", help="BM25 vs vector results side by side")
+    s = sub.add_parser("compare", help="BM25, vector and hybrid results side by side")
     s.add_argument("repo")
     s.add_argument("query")
     s.add_argument("-k", type=int, default=5)
