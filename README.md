@@ -6,7 +6,7 @@ files and lines they came from. Built as a small, readable RAG
 [predictive-uncertainty-regression](https://github.com/sanjanganesan-007/predictive-uncertainty-regression)
 project (Python code, README and a LaTeX report).
 
-> Status: **Step 4 of 6 done** (hybrid search + answers from Claude with `path:line` citations).
+> Status: **Step 4 of 6 done** (hybrid search + LLM answers with `path:line` citations, free via Gemini).
 
 ## How the pieces fit
 
@@ -26,7 +26,7 @@ project (Python code, README and a LaTeX report).
                     hybrid.py  merge both rankings    (done)
                               │
                               ▼
-                    answer.py  Claude writes the answer
+                    answer.py  an LLM writes the answer
                                from the top chunks,
                                citing path:lines      (done)
                               │
@@ -38,7 +38,7 @@ project (Python code, README and a LaTeX report).
 ```
 
 Each module does one job and has a docstring at the top explaining it.
-Read them in pipeline order: `loader.py` → `chunker.py` → `bm25.py` → `vectors.py` → `hybrid.py` → `answer.py` → `cli.py`.
+Read them in pipeline order: `loader.py` → `chunker.py` → `bm25.py` → `vectors.py` → `hybrid.py` → `answer.py` → `llm.py` → `cli.py`.
 
 ### Key ideas
 
@@ -62,13 +62,17 @@ Read them in pipeline order: `loader.py` → `chunker.py` → `bm25.py` → `vec
   chunk's *rank*. Each method gives a chunk `1 / (60 + rank)` points; the
   final score is the sum. A chunk both methods rank well beats one that only
   one method loves. This is now the default for `search`.
-- **Answers from Claude.** `answer.py` sends the top 5 hybrid chunks to
-  Claude (`claude-opus-5-6`), each wrapped in `<source id="path:start-end">`,
-  with instructions to use only those sources and cite their ids. Claude never
+- **Answers from an LLM.** `answer.py` sends the top 5 hybrid chunks to a
+  language model, each wrapped in `<source id="path:start-end">`, with
+  instructions to use only those sources and cite their ids. The model never
   sees the rest of the repo. The answer's citations are then checked: any id
-  Claude cites that wasn't sent is flagged as invented. If a safety filter
-  wrongly declines, the API retries on a fallback model in the same call
-  (`fallbacks="default"`).
+  it cites that wasn't sent is flagged as invented.
+- **Pluggable providers.** `llm.py` holds one small function per provider,
+  all with the same shape `ask(system, user) -> text`. **Gemini** is the
+  default because it has a free tier; it is called over plain HTTPS with
+  Python's built-in `urllib`, so it adds no dependency. **Claude**
+  (`--provider claude`, `claude-opus-5-6`) is paid and needs
+  `pip install anthropic`. Adding another provider is one function.
 
 ## Works on any repo
 
@@ -132,17 +136,30 @@ a folder of your own before running RepoChat:
 | Windows cmd | `set FASTEMBED_CACHE_PATH=%USERPROFILE%\.cache\fastembed` |
 | PowerShell | `$env:FASTEMBED_CACHE_PATH = "$HOME\.cache\fastembed"` |
 
-**4. (Only for `ask`) Sign in to the Claude API**
-```bash
-ant auth login   # or set ANTHROPIC_API_KEY, ant CLI: https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart
-```
-Setting the key yourself depends on the shell:
+**4. (Only for `ask`) Get a free Gemini key**
+
+Create one at [Google AI Studio](https://aistudio.google.com/apikey) (leave
+billing off so you can't be charged), then set it in your terminal:
 
 | Shell | Command |
 |---|---|
-| macOS / Linux | `export ANTHROPIC_API_KEY=sk-ant-...` |
-| Windows cmd | `set ANTHROPIC_API_KEY=sk-ant-...` |
-| PowerShell | `$env:ANTHROPIC_API_KEY = "sk-ant-..."` |
+| macOS / Linux | `export GEMINI_API_KEY=your-key` |
+| Windows cmd | `set GEMINI_API_KEY=your-key` |
+| PowerShell | `$env:GEMINI_API_KEY = "your-key"` |
+
+The free tier may use what you send to improve Google's products, so only
+use it on public code. Google renames Flash models often: if `ask` says the
+model wasn't found, pick a current Flash model in AI Studio and set
+`REPOCHAT_GEMINI_MODEL` to its name the same way.
+
+<details><summary>Using Claude instead (paid)</summary>
+
+```bash
+pip install anthropic
+ant auth login   # or set ANTHROPIC_API_KEY, ant CLI: https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart
+python -m repochat ask data/pur "question" --provider claude
+```
+</details>
 
 `set`, `$env:` and `export` only last for that terminal window.
 
@@ -185,8 +202,10 @@ python -m repochat compare data/pur "how do I reproduce all the figures"        
 
 ```bash
 python -m repochat ask data/pur "how are the synthetic training and test points sampled"
-# -> Claude's answer with [src/data.py:53-66]-style citations,
+# -> Gemini's answer with [src/data.py:53-66]-style citations,
 #    then the 5 sources it was given (* = cited)
+
+python -m repochat ask data/pur "..." --provider claude   # paid alternative
 
 python -m repochat ask data/pur "..." --dry-run   # print the exact prompt, no API call
 ```
@@ -209,7 +228,7 @@ function lands in each method's top 5:
 | **Hybrid (RRF)** | **8 / 14** | **11 / 14** |
 
 Hybrid ties vector on #1 and finds the most answers in the top 5, which is
-what matters once Claude reads the top 5 (step 4). Three questions are missed
+what matters once the model reads the top 5 (step 4). Three questions are missed
 by every method (e.g. "what loss function trains the neural network" should
 find `gaussian_nll`), a good target for better chunk text later.
 
@@ -220,7 +239,7 @@ find `gaussian_nll`), a good target for better chunk text later.
 | 1 ✅ | Load repo, tree-sitter chunking, BM25 search, CLI | `loader.py`, `chunker.py`, `bm25.py`, `cli.py` |
 | 2 ✅ | Embed chunks, vector search, cache the vectors on disk | `vectors.py` |
 | 3 ✅ | Hybrid retrieval: merge BM25 + vector ranks (reciprocal rank fusion), first eval | `hybrid.py`, `eval/` |
-| 4 ✅ | Answer with Claude from the top chunks, with `path:line` citations | `answer.py` |
+| 4 ✅ | LLM answers from the top chunks, with checked `path:line` citations; Gemini (free) or Claude | `answer.py`, `llm.py` |
 | 5 | Streamlit chat UI with clickable sources | `app.py` |
 | 6 | Eval on predictive-uncertainty-regression: ~30 questions with known answer locations; report recall@k for BM25 vs vector vs hybrid | `eval/` |
 

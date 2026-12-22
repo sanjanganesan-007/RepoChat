@@ -8,8 +8,8 @@ rank-bm25>=0.2.2
 fastembed>=0.7
 numpy>=1.26
 
-# Step 4: answers from Claude
-anthropic>=2.24
+# Step 4: answers. Gemini (the default) needs no package: it is called with
+# Python's built-in urllib. For --provider claude, also run: pip install anthropic
 
 # Dev
 pytest>=8

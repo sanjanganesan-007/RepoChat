@@ -6,7 +6,8 @@ Pipeline (each stage is one module, read them in this order):
     bm25.py     -> keyword search over the chunks
     vectors.py  -> meaning search with a local embedding model
     hybrid.py   -> merge both rankings (reciprocal rank fusion)
-    answer.py   -> Claude answers from the top chunks, citing path:lines
+    answer.py   -> an LLM answers from the top chunks, citing path:lines
+    llm.py      -> the LLM providers: Gemini (free tier, default) or Claude
     cli.py      -> command-line front door that wires it all together
 (next steps: Streamlit UI, a bigger evaluation)
 """
