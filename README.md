@@ -225,8 +225,10 @@ pip install -r requirements-app.txt
 streamlit run app.py
 ```
 
-Then open http://localhost:8501. The sidebar takes a local folder or a GitHub
-URL, the model (Gemini or Claude) and how many chunks it reads. Each answer
+Then open http://localhost:8501. The page opens on the demo repo's GitHub URL
+(cloned on first use, then cached), so it works without the `data/pur` clone.
+To change the starting repo, edit `DEFAULT_REPO` near the top of `app.py`. The
+sidebar takes any local folder or GitHub URL, the model (Gemini or Claude) and how many chunks it reads. Each answer
 has a **Sources** panel showing the exact code the model was given, with the
 cited chunks marked. Set `GEMINI_API_KEY` in the same terminal before
 `streamlit run`, as in Setup step 4.

@@ -57,13 +57,18 @@ def show_answer(entry: dict) -> None:
             st.code(src["text"], language=_LANGUAGE.get(ext, "text"))
 
 
+# The repo the page opens with. A GitHub URL works on any PC: the loader
+# clones it once into .repochat_cache/repos and reuses that copy afterwards.
+# Change this line to open a different repo by default.
+DEFAULT_REPO = "https://github.com/sanjanganesan-007/predictive-uncertainty-regression"
+
 # --- Sidebar: which repo, which model --------------------------------------
 with st.sidebar:
     st.header("Settings")
     repo = st.text_input(
         "Repository (local folder or GitHub URL)",
-        value="data/pur",
-        help="e.g. data/pur or https://github.com/owner/repo",
+        value=DEFAULT_REPO,
+        help="A GitHub URL (cloned once, then cached) or a folder on this PC, e.g. C:\\code\\myrepo",
     )
     provider = st.selectbox("Model", list(PROVIDERS), help="gemini has a free tier; claude is paid")
     k = st.slider("Chunks the model reads", min_value=3, max_value=10, value=5)
