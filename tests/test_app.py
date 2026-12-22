@@ -44,6 +44,13 @@ def app(tmp_path, monkeypatch):
     return at
 
 
+def test_empty_repo_box_asks_for_a_repo():
+    at = AppTest.from_file(str(Path(__file__).parent.parent / "app.py"), default_timeout=60).run()
+    assert at.sidebar.text_input[0].value == ""
+    assert "Enter a GitHub URL" in at.info[0].value
+    assert len(at.chat_input) == 0  # nothing to chat about yet
+
+
 def test_page_indexes_the_repo(app):
     assert not app.exception
     assert "1 files → 1 chunks" in app.sidebar.success[0].value

@@ -57,19 +57,15 @@ def show_answer(entry: dict) -> None:
             st.code(src["text"], language=_LANGUAGE.get(ext, "text"))
 
 
-# The repo the page opens with. A GitHub URL works on any PC: the loader
-# clones it once into .repochat_cache/repos and reuses that copy afterwards.
-# Change this line to open a different repo by default.
-DEFAULT_REPO = "https://github.com/sanjanganesan-007/predictive-uncertainty-regression"
-
 # --- Sidebar: which repo, which model --------------------------------------
 with st.sidebar:
     st.header("Settings")
     repo = st.text_input(
         "Repository (local folder or GitHub URL)",
-        value=DEFAULT_REPO,
+        value="",  # starts empty: the user picks the repo
+        placeholder="https://github.com/owner/repo",
         help="A GitHub URL (cloned once, then cached) or a folder on this PC, e.g. C:\\code\\myrepo",
-    )
+    ).strip()
     provider = st.selectbox("Model", list(PROVIDERS), help="gemini has a free tier; claude is paid")
     k = st.slider("Chunks the model reads", min_value=3, max_value=10, value=5)
     if st.button("Clear chat"):
@@ -78,10 +74,21 @@ with st.sidebar:
 st.title("RepoChat")
 st.caption("Ask questions about a code repository. Answers cite the exact files and lines.")
 
+# --- No repo yet: ask for one and stop ---------------------------------------
+# Without this, build_index("") would index the current folder (RepoChat itself).
+if not repo:
+    st.info("Enter a GitHub URL or a local folder in the sidebar to start.")
+    st.stop()
+
+# A new repo means the old answers no longer apply, so start a fresh chat.
+if st.session_state.get("repo") != repo:
+    st.session_state.repo = repo
+    st.session_state.messages = []
+
 # --- Build (or reuse) the index for this repo ------------------------------
 try:
     with st.spinner(f"Indexing {repo} (the first time takes a while)..."):
-        index, n_files, n_chunks = build_index(repo.strip())
+        index, n_files, n_chunks = build_index(repo)
 except Exception as e:  # bad path, clone failure, ...: show it, don't crash
     st.error(f"Couldn't load the repository: {e}")
     st.stop()
