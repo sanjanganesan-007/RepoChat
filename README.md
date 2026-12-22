@@ -6,7 +6,7 @@ files and lines they came from. Built as a small, readable RAG
 [predictive-uncertainty-regression](https://github.com/sanjanganesan-007/predictive-uncertainty-regression)
 project (Python code, README and a LaTeX report).
 
-> Status: **Step 3 of 6 done** (load repo, chunk code, keyword + vector + hybrid search).
+> Status: **Step 4 of 6 done** (hybrid search + answers from Claude with `path:line` citations).
 
 ## How the pieces fit
 
@@ -28,7 +28,7 @@ project (Python code, README and a LaTeX report).
                               ▼
                     answer.py  Claude writes the answer
                                from the top chunks,
-                               citing path:lines      (step 4)
+                               citing path:lines      (done)
                               │
                               ▼
                     app.py     Streamlit chat UI      (step 5)
@@ -38,7 +38,7 @@ project (Python code, README and a LaTeX report).
 ```
 
 Each module does one job and has a docstring at the top explaining it.
-Read them in pipeline order: `loader.py` → `chunker.py` → `bm25.py` → `vectors.py` → `hybrid.py` → `cli.py`.
+Read them in pipeline order: `loader.py` → `chunker.py` → `bm25.py` → `vectors.py` → `hybrid.py` → `answer.py` → `cli.py`.
 
 ### Key ideas
 
@@ -56,12 +56,19 @@ Read them in pipeline order: `loader.py` → `chunker.py` → `bm25.py` → `vec
   The question is embedded the same way, and the chunks pointing in the most
   similar direction win. Vectors are cached in `.repochat_cache/vectors/`,
   keyed by a hash of the model + chunk texts, so editing the repo rebuilds
-  them automatically. The first run downloads the model (~130 MB).
+  them automatically. The first run downloads the model (~66 MB).
 - **Hybrid search (Reciprocal Rank Fusion).** BM25 scores (like 6.97) and
   cosine similarities (like 0.78) can't be added, so we use only each
   chunk's *rank*. Each method gives a chunk `1 / (60 + rank)` points; the
   final score is the sum. A chunk both methods rank well beats one that only
   one method loves. This is now the default for `search`.
+- **Answers from Claude.** `answer.py` sends the top 5 hybrid chunks to
+  Claude (`claude-opus-5-6`), each wrapped in `<source id="path:start-end">`,
+  with instructions to use only those sources and cite their ids. Claude never
+  sees the rest of the repo. The answer's citations are then checked: any id
+  Claude cites that wasn't sent is flagged as invented. If a safety filter
+  wrongly declines, the API retries on a fallback model in the same call
+  (`fallbacks="default"`).
 
 ## Works on any repo
 
@@ -92,6 +99,9 @@ lines in `chunker.py` and makes its chunks function-shaped.
 python -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 git clone --depth 1 https://github.com/sanjanganesan-007/predictive-uncertainty-regression.git data/pur
+
+# Only needed for `ask` (step 4):
+ant auth login   # or set ANTHROPIC_API_KEY, ant CLI: https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart
 ```
 
 ## Try it (step 1)
@@ -123,6 +133,20 @@ python -m repochat search  data/pur "interval coverage metric" --mode vector    
 python -m repochat compare data/pur "how do I reproduce all the figures"                     # all three
 ```
 
+## Try it (step 4)
+
+```bash
+python -m repochat ask data/pur "how are the synthetic training and test points sampled"
+# -> Claude's answer with [src/data.py:53-66]-style citations,
+#    then the 5 sources it was given (* = cited)
+
+python -m repochat ask data/pur "..." --dry-run   # print the exact prompt, no API call
+```
+
+When an answer is wrong, look at the sources list first. If the right code
+isn't there, retrieval missed it (steps 1-3). If it is there, the prompt or
+the model is at fault (`answer.py`).
+
 ## How well does it find the right code?
 
 `eval/questions.json` holds 14 hand-written questions about the
@@ -148,7 +172,7 @@ find `gaussian_nll`), a good target for better chunk text later.
 | 1 ✅ | Load repo, tree-sitter chunking, BM25 search, CLI | `loader.py`, `chunker.py`, `bm25.py`, `cli.py` |
 | 2 ✅ | Embed chunks, vector search, cache the vectors on disk | `vectors.py` |
 | 3 ✅ | Hybrid retrieval: merge BM25 + vector ranks (reciprocal rank fusion), first eval | `hybrid.py`, `eval/` |
-| 4 | Answer with Claude from the top chunks, with `path:line` citations | `answer.py` |
+| 4 ✅ | Answer with Claude from the top chunks, with `path:line` citations | `answer.py` |
 | 5 | Streamlit chat UI with clickable sources | `app.py` |
 | 6 | Eval on predictive-uncertainty-regression: ~30 questions with known answer locations; report recall@k for BM25 vs vector vs hybrid | `eval/` |
 

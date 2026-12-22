@@ -1,8 +1,12 @@
 """RepoChat: ask questions about a GitHub repository.
 
-Pipeline (each stage is one module):
+Pipeline (each stage is one module, read them in this order):
     loader.py   -> find the source files in a repo (local folder or git URL)
     chunker.py  -> split each file into chunks (functions, classes, ...)
     bm25.py     -> keyword search over the chunks
-    (next steps: embeddings, hybrid retrieval, Claude answers, Streamlit UI)
+    vectors.py  -> meaning search with a local embedding model
+    hybrid.py   -> merge both rankings (reciprocal rank fusion)
+    answer.py   -> Claude answers from the top chunks, citing path:lines
+    cli.py      -> command-line front door that wires it all together
+(next steps: Streamlit UI, a bigger evaluation)
 """

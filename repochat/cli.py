@@ -6,6 +6,7 @@
     python -m repochat search  <repo> "question" --mode bm25     # keywords only
     python -m repochat search  <repo> "question" --mode vector   # meaning only
     python -m repochat compare <repo> "question"                 # all three, side by side
+    python -m repochat ask     <repo> "question"                 # Claude answers, with citations
 
 <repo> is a local folder or a git URL.
 """
@@ -84,6 +85,28 @@ def cmd_compare(args: argparse.Namespace) -> None:
         print("".join(f"{i + 1}. {cell[: width - 4]:<{width - 3}}" for cell in cells))
 
 
+def cmd_ask(args: argparse.Namespace) -> None:
+    """Hybrid search for the top chunks, then Claude answers from them."""
+    from repochat.answer import SYSTEM_PROMPT, answer_question, build_user_message
+
+    chunks = _load_chunks(args.repo)
+    index = HybridIndex(BM25Index(chunks), _vector_index(chunks))
+    if args.dry_run:
+        # Show exactly what Claude would be sent, without calling the API.
+        print(SYSTEM_PROMPT + "\n\n" + "=" * 60 + "\n")
+        print(build_user_message(args.query, index.search(args.query, k=args.k)))
+        return
+    result = answer_question(args.query, index, k=args.k)
+
+    print("\n" + result.text)
+    print("\nSources Claude was given (* = cited in the answer):")
+    for r in result.sources:
+        mark = "*" if r.chunk.id in result.cited else " "
+        print(f"  {mark} {r.chunk.id}  {r.chunk.name}")
+    if result.invented:
+        print("\nWarning: cited sources that were never sent:", ", ".join(result.invented))
+
+
 def _label(c: Chunk) -> str:
     """Short label for a column: file name, start line, function name."""
     return f"{c.path.split('/')[-1]}:{c.start_line} {c.name}".strip()
@@ -115,6 +138,13 @@ def main() -> None:
     s.add_argument("query")
     s.add_argument("-k", type=int, default=5)
     s.set_defaults(func=cmd_compare)
+
+    s = sub.add_parser("ask", help="answer a question with Claude, citing the code")
+    s.add_argument("repo")
+    s.add_argument("query")
+    s.add_argument("-k", type=int, default=5, help="number of chunks Claude reads")
+    s.add_argument("--dry-run", action="store_true", help="print the prompt, don't call Claude")
+    s.set_defaults(func=cmd_ask)
 
     args = p.parse_args()
     args.func(args)

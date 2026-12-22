@@ -8,5 +8,8 @@ rank-bm25>=0.2.2
 fastembed>=0.7
 numpy>=1.26
 
+# Step 4: answers from Claude
+anthropic>=2.24
+
 # Dev
 pytest>=8

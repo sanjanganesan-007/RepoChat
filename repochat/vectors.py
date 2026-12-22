@@ -14,7 +14,7 @@ The cache key is a hash of the model name + every chunk's text, so changing
 the code in the repo (or the chunker) automatically rebuilds it.
 
 The model runs locally via `fastembed` (ONNX, CPU only, no API key). The
-first run downloads it (~130 MB) from Hugging Face.
+first run downloads it (~66 MB) from Hugging Face.
 """
 
 from __future__ import annotations
