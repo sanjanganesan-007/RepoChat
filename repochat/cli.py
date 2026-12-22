@@ -99,10 +99,13 @@ def cmd_ask(args: argparse.Namespace) -> None:
         return
     from repochat.llm import LLMError
 
+    print(f"Asking {args.provider}... (this can take up to a minute)", flush=True)
     try:
         result = answer_question(args.query, index, provider=args.provider, k=args.k)
     except LLMError as e:
         raise SystemExit(f"\n{e}")
+    except KeyboardInterrupt:  # Ctrl+C while waiting: exit quietly
+        raise SystemExit("\nStopped.")
 
     print("\n" + result.text)
     print(f"\nSources {args.provider} was given (* = cited in the answer):")

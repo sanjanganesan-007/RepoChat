@@ -44,16 +44,43 @@ def test_answer_question_with_a_fake_model():
     assert "make_synthetic" in seen["user"] and "cite" in seen["system"]
 
 
-def test_gemini_text_skips_thoughts_and_flags_cutoffs():
-    data = {"candidates": [{"content": {"parts": [
-        {"text": "thinking...", "thought": True}, {"text": "The answer."}]},
-        "finishReason": "MAX_TOKENS"}]}
-    text = llm._gemini_text(data)
-    assert text.startswith("The answer.") and "cut off" in text
+def test_streamed_pieces_are_joined_and_thoughts_skipped():
+    stream = [
+        b'data: {"candidates": [{"content": {"parts": [{"text": "hmm", "thought": true}]}}]}\r\n',
+        b"\r\n",
+        b'data: {"candidates": [{"content": {"parts": [{"text": "The "}]}}]}\r\n',
+        b"\r\n",
+        b'data: {"candidates": [{"content": {"parts": [{"text": "answer."}]}, "finishReason": "STOP"}]}\r\n',
+    ]
+    assert llm._gemini_text(list(llm._read_sse(stream))) == "The answer."
+
+
+def test_cut_off_answer_is_flagged():
+    chunks = [{"candidates": [{"content": {"parts": [{"text": "Part"}]}, "finishReason": "MAX_TOKENS"}]}]
+    assert "cut off" in llm._gemini_text(chunks)
 
 
 def test_gemini_blocked_prompt_is_reported():
-    assert "blocked: SAFETY" in llm._gemini_text({"promptFeedback": {"blockReason": "SAFETY"}})
+    assert "blocked: SAFETY" in llm._gemini_text([{"promptFeedback": {"blockReason": "SAFETY"}}])
+
+
+def test_network_failures_become_clear_errors(monkeypatch):
+    """A timeout while waiting for the reply must not crash with a traceback."""
+    monkeypatch.setenv("GEMINI_API_KEY", "x")
+
+    def slow_urlopen(*args, **kwargs):
+        raise TimeoutError("The read operation timed out")
+
+    monkeypatch.setattr(llm.urllib.request, "urlopen", slow_urlopen)
+    with pytest.raises(llm.LLMError, match="sent nothing"):
+        llm.ask_gemini("sys", "user")
+
+    def dropped(*args, **kwargs):
+        raise ConnectionResetError("An existing connection was forcibly closed")
+
+    monkeypatch.setattr(llm.urllib.request, "urlopen", dropped)
+    with pytest.raises(llm.LLMError, match="dropped"):
+        llm.ask_gemini("sys", "user")
 
 
 def test_gemini_without_key_explains_what_to_do(monkeypatch):

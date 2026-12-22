@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import json
 import os
+import socket
 import urllib.error
 import urllib.request
 
@@ -41,7 +42,15 @@ class LLMError(RuntimeError):
 #   set REPOCHAT_GEMINI_MODEL=gemini-...      (Windows cmd)
 #   export REPOCHAT_GEMINI_MODEL=gemini-...   (macOS / Linux)
 GEMINI_MODEL = os.environ.get("REPOCHAT_GEMINI_MODEL", "gemini-3.6-flash")
-GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+# streamGenerateContent + alt=sse = the answer arrives in pieces as it is
+# written ("server-sent events"), instead of one blob at the very end.
+GEMINI_URL = (
+    "https://generativelanguage.googleapis.com/v1beta/models/"
+    "{model}:streamGenerateContent?alt=sse"
+)
+# Seconds to wait for the NEXT piece of data (not for the whole answer).
+# Generous because the model can think quietly for a while before writing.
+GEMINI_TIMEOUT = 300
 
 
 def ask_gemini(system: str, user: str) -> str:
@@ -65,28 +74,57 @@ def ask_gemini(system: str, user: str) -> str:
         headers={"Content-Type": "application/json", "x-goog-api-key": key},
         method="POST",
     )
+    # Why streaming? Without it, Gemini sends nothing at all until the whole
+    # answer is finished, and on a slow connection or a long answer the wait
+    # can hit the timeout. With streaming, every piece that arrives resets
+    # the timer, so we only fail if the connection truly goes silent.
     try:
-        with urllib.request.urlopen(request, timeout=120) as resp:
-            data = json.loads(resp.read().decode("utf-8"))
-    except urllib.error.HTTPError as e:
+        with urllib.request.urlopen(request, timeout=GEMINI_TIMEOUT) as resp:
+            chunks = list(_read_sse(resp))
+    except urllib.error.HTTPError as e:  # Gemini answered with an error code
         raise LLMError(_explain_gemini_error(e)) from None
-    except urllib.error.URLError as e:
+    except urllib.error.URLError as e:  # couldn't connect at all
         raise LLMError(f"Could not reach Gemini: {e.reason}") from None
+    except (TimeoutError, socket.timeout):  # connected, then silence
+        raise LLMError(
+            f"Gemini sent nothing for {GEMINI_TIMEOUT} seconds, so RepoChat gave up. "
+            "Check your internet connection and try again."
+        ) from None
+    except (ConnectionError, OSError) as e:  # connection dropped midway
+        raise LLMError(f"The connection to Gemini dropped ({e}). Try again.") from None
 
-    return _gemini_text(data)
+    return _gemini_text(chunks)
 
 
-def _gemini_text(data: dict) -> str:
-    """Pull the answer text out of a Gemini response."""
-    candidates = data.get("candidates") or []
-    if not candidates:
-        reason = data.get("promptFeedback", {}).get("blockReason", "unknown reason")
-        return f"Gemini returned no answer (blocked: {reason})."
-    cand = candidates[0]
-    # Parts marked "thought" are the model's reasoning, not the answer.
-    parts = cand.get("content", {}).get("parts", [])
-    text = "".join(p.get("text", "") for p in parts if not p.get("thought")).strip()
-    finish = cand.get("finishReason", "STOP")
+def _read_sse(lines):
+    """Yield each JSON event from a server-sent-events stream.
+
+    The stream is plain text, one event per `data: {...}` line, with blank
+    lines between events. Anything else (comments, blank lines) is skipped.
+    """
+    for raw in lines:
+        line = raw.decode("utf-8").strip()
+        if line.startswith("data:"):
+            yield json.loads(line[len("data:"):].strip())
+
+
+def _gemini_text(chunks: list[dict]) -> str:
+    """Join the answer text from all streamed pieces of a Gemini response."""
+    text_parts, finish, block_reason = [], "STOP", None
+    for data in chunks:
+        block_reason = data.get("promptFeedback", {}).get("blockReason", block_reason)
+        for cand in data.get("candidates", [])[:1]:
+            # Parts marked "thought" are the model's reasoning, not the answer.
+            for part in cand.get("content", {}).get("parts", []):
+                if not part.get("thought"):
+                    text_parts.append(part.get("text", ""))
+            finish = cand.get("finishReason", finish)
+
+    text = "".join(text_parts).strip()
+    if block_reason and not text:
+        return f"Gemini returned no answer (blocked: {block_reason})."
+    if not chunks:
+        return "Gemini returned an empty response."
     if finish == "MAX_TOKENS":
         text += "\n\n[answer cut off: hit MAX_OUTPUT_TOKENS]"
     elif finish not in ("STOP", "FINISH_REASON_UNSPECIFIED") and not text:
