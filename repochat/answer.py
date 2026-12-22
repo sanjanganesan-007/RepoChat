@@ -38,14 +38,24 @@ You are given numbered source excerpts from the repository, each in a
 <source id="path:start-end"> tag. Answer using only what these sources show.
 
 - After each claim, cite the source it came from in square brackets, using
-  the exact id, e.g. [src/data.py:53-66].
+  the exact id, e.g. [src/data.py:53-66]. One id per pair of brackets; for
+  two sources write [src/a.py:1-30][src/b.py:5-9].
 - If the sources do not contain the answer, say so plainly and say which
   part is missing. Do not guess from general knowledge.
 - Be concise: a short direct answer first, then the details that support it.
-  Quote short code snippets when they make the answer clearer."""
+  Quote short code snippets when they make the answer clearer.
+- The answer is read in a plain terminal: write formulas as plain text
+  (t = f(x) + sigma(x) * eps), not LaTeX, and avoid $...$."""
 
-# Matches citations like [src/data.py:53-66] in the answer.
-_CITATION_RE = re.compile(r"\[([^\[\]\s]+:\d+-\d+)\]")
+# Citations come in a few shapes, all inside [square brackets]:
+#   [src/data.py:53-66]            exact id (what we ask for)
+#   [src/data.py:55-65]            a narrower range inside a sent chunk
+#   [src/data.py:1-30, 53-66]      several ranges of one file
+#   [src/a.py:1-30; src/b.py:5-9]  several files
+#   [src/data.py:60]               a single line
+_BRACKET_RE = re.compile(r"\[([^\[\]]+)\]")
+_WITH_PATH_RE = re.compile(r"^([^\s:\[\]]+):(\d+)(?:\s*-\s*(\d+))?$")  # path:a-b
+_RANGE_ONLY_RE = re.compile(r"^(\d+)(?:\s*-\s*(\d+))?$")  # a-b (same file as before)
 
 
 @dataclass
@@ -71,12 +81,52 @@ def build_user_message(question: str, results: list[SearchResult]) -> str:
     return f"{sources}\n\nQuestion: {question}"
 
 
+def parse_citations(text: str) -> list[tuple[str, int, int]]:
+    """Find every cited (path, start, end) in the answer, in order.
+
+    A bracket only counts as a citation if its first piece looks like
+    `path:line` or `path:start-end`, so ordinary brackets such as
+    [-4.0, -1.5] or [(0.5, 2.0)] are ignored.
+    """
+    found = []
+    for inside in _BRACKET_RE.findall(text):
+        path = None
+        for piece in re.split(r"[,;]", inside):
+            piece = piece.strip()
+            m = _WITH_PATH_RE.match(piece)
+            if m:
+                path, a, b = m.group(1), int(m.group(2)), int(m.group(3) or m.group(2))
+            elif path and (m := _RANGE_ONLY_RE.match(piece)):
+                a, b = int(m.group(1)), int(m.group(2) or m.group(1))  # reuse the path
+            else:
+                break  # not a citation (or the rest of this bracket isn't)
+            found.append((path, a, b))
+    return found
+
+
 def check_citations(text: str, results: list[SearchResult]) -> tuple[list[str], list[str]]:
-    """Split the ids cited in `text` into (sent to the model, not sent)."""
-    sent = {r.chunk.id for r in results}
+    """Check each citation against the chunks that were actually sent.
+
+    Returns (cited, invented):
+      cited    = ids of sent chunks the answer points into
+      invented = cited ranges that fall outside every sent chunk
+    A range counts as real if it lies inside a sent chunk of the same file,
+    so citing 55-65 when 53-66 was sent is fine.
+    """
     cited, invented = [], []
-    for cid in dict.fromkeys(_CITATION_RE.findall(text)):  # unique, in order
-        (cited if cid in sent else invented).append(cid)
+    for path, a, b in parse_citations(text):
+        home = next(
+            (r.chunk for r in results
+             if r.chunk.path == path and r.chunk.start_line <= a and b <= r.chunk.end_line),
+            None,
+        )
+        if home is not None:
+            if home.id not in cited:
+                cited.append(home.id)
+        else:
+            label = f"{path}:{a}-{b}" if a != b else f"{path}:{a}"
+            if label not in invented:
+                invented.append(label)
     return cited, invented
 
 

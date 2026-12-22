@@ -32,6 +32,30 @@ def test_citations_are_checked_against_sent_sources():
     assert invented == ["src/nn_model.py:1-9"]
 
 
+def test_narrower_range_inside_a_sent_chunk_is_valid():
+    cited, invented = check_citations("See [src/data.py:55-65] and [src/data.py:60].", RESULTS)
+    assert cited == ["src/data.py:53-66"] and invented == []
+
+
+def test_grouped_citations_are_all_checked():
+    # The exact form Gemini produced on the first live run.
+    cited, invented = check_citations("Regions [src/data.py:1-30, 53-66].", RESULTS)
+    assert cited == ["src/data.py:1-30", "src/data.py:53-66"] and invented == []
+    # An invented range hidden in a group must still be caught.
+    cited, invented = check_citations("[src/data.py:1-30, 900-950]", RESULTS)
+    assert invented == ["src/data.py:900-950"]
+
+
+def test_several_files_in_one_bracket():
+    cited, invented = check_citations("[src/data.py:53-66; src/nn_model.py:1-9]", RESULTS)
+    assert cited == ["src/data.py:53-66"] and invented == ["src/nn_model.py:1-9"]
+
+
+def test_ordinary_brackets_are_not_citations():
+    text = "dense: [-4.0, -1.5] and [2.0, 4.0]; gap [(0.5, 2.0)]; list [1, 2]"
+    assert check_citations(text, RESULTS) == ([], [])
+
+
 def test_answer_question_with_a_fake_model():
     seen = {}
 
