@@ -1,0 +1,3 @@
+# Step 5: the web page (optional; about 63 MB to download on top of requirements.txt)
+-r requirements.txt
+streamlit>=1.40

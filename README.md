@@ -6,7 +6,7 @@ files and lines they came from. Built as a small, readable RAG
 [predictive-uncertainty-regression](https://github.com/sanjanganesan-007/predictive-uncertainty-regression)
 project (Python code, README and a LaTeX report).
 
-> Status: **Step 4 of 6 done** (hybrid search + LLM answers with `path:line` citations, free via Gemini).
+> Status: **Step 5 of 6 done** (hybrid search, LLM answers with `path:line` citations, free via Gemini, and a web page).
 
 ## How the pieces fit
 
@@ -31,7 +31,7 @@ project (Python code, README and a LaTeX report).
                                citing path:lines      (done)
                               │
                               ▼
-                    app.py     Streamlit chat UI      (step 5)
+                    app.py     Streamlit chat UI      (done)
                     eval/      questions about the
                                target repo +
                                scores for retrieval   (step 6)
@@ -214,6 +214,27 @@ When an answer is wrong, look at the sources list first. If the right code
 isn't there, retrieval missed it (steps 1-3). If it is there, the prompt or
 the model is at fault (`answer.py`).
 
+## Try it (step 5): the web page
+
+The page is optional and needs one more package, Streamlit (about 63 MB to
+download on Windows on top of the main requirements, mostly `pyarrow` and
+`pandas`):
+
+```bash
+pip install -r requirements-app.txt
+streamlit run app.py
+```
+
+Then open http://localhost:8501. The sidebar takes a local folder or a GitHub
+URL, the model (Gemini or Claude) and how many chunks it reads. Each answer
+has a **Sources** panel showing the exact code the model was given, with the
+cited chunks marked. Set `GEMINI_API_KEY` in the same terminal before
+`streamlit run`, as in Setup step 4.
+
+`app.py` has no search or AI logic of its own: it calls the same functions as
+`cli.py`. The index is built once per repo (`@st.cache_resource`) because
+Streamlit reruns the whole script on every click.
+
 ## How well does it find the right code?
 
 `eval/questions.json` holds 14 hand-written questions about the
@@ -240,7 +261,7 @@ find `gaussian_nll`), a good target for better chunk text later.
 | 2 ✅ | Embed chunks, vector search, cache the vectors on disk | `vectors.py` |
 | 3 ✅ | Hybrid retrieval: merge BM25 + vector ranks (reciprocal rank fusion), first eval | `hybrid.py`, `eval/` |
 | 4 ✅ | LLM answers from the top chunks, with checked `path:line` citations; Gemini (free) or Claude | `answer.py`, `llm.py` |
-| 5 | Streamlit chat UI with clickable sources | `app.py` |
+| 5 ✅ | Streamlit chat page with a sources panel | `app.py`, `requirements-app.txt` |
 | 6 | Eval on predictive-uncertainty-regression: ~30 questions with known answer locations; report recall@k for BM25 vs vector vs hybrid | `eval/` |
 
 ## Known limitations / good first features

@@ -1,0 +1,58 @@
+"""Tests for the Streamlit page, run headless with Streamlit's AppTest.
+
+Skipped if Streamlit isn't installed (it's optional: requirements-app.txt).
+A tiny repo, a fake embedder and a fake model keep it offline and fast.
+"""
+
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+pytest.importorskip("streamlit")
+from streamlit.testing.v1 import AppTest  # noqa: E402
+
+from repochat import llm, vectors  # noqa: E402
+
+
+class FakeEmbedder:
+    name = "fake"
+
+    def __init__(self, *args, **kwargs):
+        pass
+
+    def embed_documents(self, texts):
+        return np.ones((len(texts), 4)) / 2
+
+    def embed_query(self, text):
+        return np.ones(4) / 2
+
+
+def fake_gemini(system, user):
+    return "It is computed in `add` [calc.py:1-2]."
+
+
+@pytest.fixture
+def app(tmp_path, monkeypatch):
+    (tmp_path / "calc.py").write_text("def add(a, b):\n    return a + b\n")
+    monkeypatch.setattr(vectors, "FastEmbedder", FakeEmbedder)
+    monkeypatch.setattr(vectors, "VECTOR_CACHE_DIR", tmp_path / "cache")
+    monkeypatch.setitem(llm.PROVIDERS, "gemini", fake_gemini)
+    at = AppTest.from_file(str(Path(__file__).parent.parent / "app.py"), default_timeout=60)
+    at.run()
+    at.sidebar.text_input[0].set_value(str(tmp_path)).run()
+    return at
+
+
+def test_page_indexes_the_repo(app):
+    assert not app.exception
+    assert "1 files → 1 chunks" in app.sidebar.success[0].value
+
+
+def test_question_shows_answer_and_cited_source(app):
+    app.chat_input[0].set_value("how is add computed?").run()
+    assert not app.exception
+    texts = [m.value for m in app.markdown]
+    assert any("[calc.py:1-2]" in t for t in texts)
+    assert any("calc.py:1-2" in t and "cited" in t for t in texts)
+    assert app.code[0].value.startswith("def add")
