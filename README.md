@@ -95,14 +95,62 @@ lines in `chunker.py` and makes its chunks function-shaped.
 
 ## Setup
 
-```bash
-python -m venv .venv && source .venv/bin/activate
-pip install -r requirements.txt
-git clone --depth 1 https://github.com/sanjanganesan-007/predictive-uncertainty-regression.git data/pur
+**Python 3.10 or newer is required** (tree-sitter 0.25 doesn't install on
+older versions). Check with `python --version`. Tested on 3.13.
 
-# Only needed for `ask` (step 4):
+**1. Create a virtual environment and install the packages**
+
+macOS / Linux:
+```bash
+python -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+```
+
+Windows (Command Prompt):
+```bat
+python -m venv .venv
+.venv\Scripts\activate
+pip install -r requirements.txt
+```
+(In PowerShell, activate with `.venv\Scripts\Activate.ps1` instead.)
+
+**2. Get the demo repo**
+```bash
+git clone --depth 1 https://github.com/sanjanganesan-007/predictive-uncertainty-regression.git data/pur
+```
+
+**3. (Recommended) Keep the embedding model in a permanent folder**
+
+By default `fastembed` saves the model in the system temp folder, which
+Windows (and some Linux setups) clean out, forcing a re-download. Point it at
+a folder of your own before running RepoChat:
+
+| Shell | Command |
+|---|---|
+| macOS / Linux | `export FASTEMBED_CACHE_PATH=~/.cache/fastembed` |
+| Windows cmd | `set FASTEMBED_CACHE_PATH=%USERPROFILE%\.cache\fastembed` |
+| PowerShell | `$env:FASTEMBED_CACHE_PATH = "$HOME\.cache\fastembed"` |
+
+**4. (Only for `ask`) Sign in to the Claude API**
+```bash
 ant auth login   # or set ANTHROPIC_API_KEY, ant CLI: https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart
 ```
+Setting the key yourself depends on the shell:
+
+| Shell | Command |
+|---|---|
+| macOS / Linux | `export ANTHROPIC_API_KEY=sk-ant-...` |
+| Windows cmd | `set ANTHROPIC_API_KEY=sk-ant-...` |
+| PowerShell | `$env:ANTHROPIC_API_KEY = "sk-ant-..."` |
+
+`set`, `$env:` and `export` only last for that terminal window.
+
+**First run is slow; later runs are fast.** `pip install` downloads the
+libraries, and the first vector or hybrid search downloads the ~66 MB
+embedding model and embeds every chunk. Both are reused afterwards (vectors
+are cached in `.repochat_cache/`), so on a weak connection give the first run
+a few minutes.
 
 ## Try it (step 1)
 
