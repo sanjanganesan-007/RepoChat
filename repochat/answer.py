@@ -30,7 +30,9 @@ from dataclasses import dataclass, field
 from repochat.bm25 import SearchResult
 from repochat.llm import DEFAULT_PROVIDER, PROVIDERS
 
-TOP_K = 5  # how many chunks the model gets to read
+# How many chunks the model gets to read. More chunks make it likelier that the
+# right code is among them, but send more text (tokens) with every question.
+TOP_K = 8
 
 SYSTEM_PROMPT = """You answer questions about a code repository.
 

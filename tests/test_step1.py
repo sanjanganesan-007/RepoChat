@@ -85,3 +85,33 @@ def test_any_language_repo_is_indexed(tmp_path):
     assert [f.path for f in files] == ["Main.java", "app.js"]
     chunks = chunk_files(files)
     assert {c.kind for c in chunks} == {"window"}
+
+
+def test_library_and_build_folders_are_skipped_and_reported(tmp_path):
+    from repochat.loader import load_files
+
+    for path in [
+        "Core/Src/main.c",
+        "Drivers/bmp280.c",  # the project's own driver: kept
+        "Drivers/STM32F4xx_HAL_Driver/Src/tim.c",
+        "Drivers/CMSIS/core.h",
+        "Middlewares/usb.c",
+        "Debug/main.su",
+        "debug/trace.c",  # lowercase: usually the project's own code, kept
+        "lib/filter.c",  # too generic a name to skip
+        "Third_Party/json.c",
+        "__pycache__/x.txt",
+    ]:
+        file = tmp_path / path
+        # Windows and macOS see "debug" and "Debug" as one folder.
+        if path == "debug/trace.c" and (tmp_path / "debug").exists():
+            continue
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_text("int x;\n")
+
+    skipped = []
+    kept = {f.path for f in load_files(str(tmp_path), skipped)}
+    assert {"Core/Src/main.c", "Drivers/bmp280.c", "lib/filter.c"} <= kept
+    assert kept <= {"Core/Src/main.c", "Drivers/bmp280.c", "lib/filter.c", "debug/trace.c"}
+    assert skipped == ["Debug", "Drivers/CMSIS", "Drivers/STM32F4xx_HAL_Driver",
+                       "Middlewares", "Third_Party"]
