@@ -10,5 +10,4 @@ Pipeline (each stage is one module, read them in this order):
     llm.py      -> the LLM providers: Gemini (free tier, default) or Claude
     cli.py      -> command-line front door that wires it all together
 app.py (repo root) is the Streamlit web page: `streamlit run app.py`.
-(next step: a bigger evaluation)
 """

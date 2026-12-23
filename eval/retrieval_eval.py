@@ -1,4 +1,4 @@
-"""Score the three search methods on hand-written questions.
+"""Score the three search methods on labelled questions.
 
     python -m eval.retrieval_eval <repo> [eval/questions.json]
 
@@ -8,8 +8,6 @@ We count a hit when that chunk shows up in a method's top k:
   hit@5 = it was somewhere in the first five
 For questions with "name": "" (module-level code), any chunk in that file
 with no name counts. "name" can also be a list of acceptable answers.
-
-This is the seed of step 6's evaluation; the question set will grow.
 """
 
 from __future__ import annotations
