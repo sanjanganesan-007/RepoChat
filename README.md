@@ -1,46 +1,45 @@
-# RepoChat
+# RepoChat: ask questions about any GitHub repository
 
-Ask questions about a GitHub repository and get answers that cite the exact
-files and lines they came from. Built as a small, readable RAG
-(retrieval-augmented generation) system, and evaluated on my own
-[predictive-uncertainty-regression](https://github.com/sanjanganesan-007/predictive-uncertainty-regression)
-project (Python code, README and a LaTeX report).
+A small, readable RAG (retrieval-augmented generation) system for code. Give it a GitHub URL or a local folder, ask a question in plain English, and get an answer that cites the exact files and lines it came from.
 
-> Status: **Step 5 of 6 done** (hybrid search, LLM answers with `path:line` citations, free via Gemini, and a web page).
+![RepoChat explaining how a deep ensemble's variance is computed, citing src/nn_model.py:140-166](docs/images/answer.png)
 
-## How the pieces fit
+*A Gemini answer in the web page, about my [predictive-uncertainty-regression](https://github.com/sanjanganesan-007/predictive-uncertainty-regression) repo.*
 
+- **Splits code by function, not by line count**, using tree-sitter for Python and C. Every other text file is still indexed, in overlapping windows.
+- **Hybrid search:** BM25 keyword ranking and local vector embeddings, merged with reciprocal rank fusion.
+- **Checked citations:** the model may only cite the chunks it was given, and any citation outside them is flagged.
+- **Free to run:** embeddings run on your CPU, and answers use Gemini's free tier by default (Claude is optional).
+
+## Results
+
+Does search find the code that answers the question? Measured on 14 labelled questions about predictive-uncertainty-regression (18 files, 76 chunks), each marked with the function that answers it:
+
+| Method | Right chunk ranked first | Right chunk in top 5 |
+|---|---:|---:|
+| BM25 (keywords) | 4 / 14 | 9 / 14 |
+| Vector (meaning) | 8 / 14 | 10 / 14 |
+| **Hybrid (RRF)** | **8 / 14** | **11 / 14** |
+
+- Hybrid ties vector search for first place and finds the most answers in the top 5, which is what the model reads.
+- All three methods miss the same three questions, for example "what loss function trains the neural network", which should find `gaussian_nll`.
+- This is a small test on one repository, and it scores retrieval only. The correctness of the written answers has not been measured.
+
+Reproduce it with `python -m eval.retrieval_eval data/pur` after the [setup](#setup) below.
+
+## How it works
+
+```mermaid
+flowchart TD
+    A[GitHub URL or local folder] --> B["loader.py<br/>find text files, skip binaries and data"]
+    B --> C["chunker.py<br/>split into functions and classes"]
+    C --> D["bm25.py<br/>keyword search"]
+    C --> E["vectors.py<br/>meaning search"]
+    D --> F["hybrid.py<br/>merge the two rankings"]
+    E --> F
+    F -->|top 5 chunks| G["answer.py + llm.py<br/>write the answer, check citations"]
+    G --> H["app.py (web page) or cli.py (terminal)"]
 ```
- repo (folder or git URL)
-        │
-        ▼
- loader.py   find source files, skip junk           -> SourceFile(path, text)
-        │
-        ▼
- chunker.py  split on functions/classes (tree-sitter) -> Chunk(path, lines, name, text)
-        │
-        ├──────────────► bm25.py     keyword search   (done)
-        └──────────────► vectors.py  meaning search   (done)
-                              │
-                              ▼
-                    hybrid.py  merge both rankings    (done)
-                              │
-                              ▼
-                    answer.py  an LLM writes the answer
-                               from the top chunks,
-                               citing path:lines      (done)
-                              │
-                              ▼
-                    app.py     Streamlit chat UI      (done)
-                    eval/      questions about the
-                               target repo +
-                               scores for retrieval   (step 6)
-```
-
-Each module does one job and has a docstring at the top explaining it.
-Read them in pipeline order: `loader.py` → `chunker.py` → `bm25.py` → `vectors.py` → `hybrid.py` → `answer.py` → `llm.py` → `cli.py`.
-
-### Key ideas
 
 - **Chunking on syntax, not line counts.** tree-sitter parses C and Python
   into a syntax tree. Each top-level function or class becomes one chunk,
@@ -61,7 +60,7 @@ Read them in pipeline order: `loader.py` → `chunker.py` → `bm25.py` → `vec
   cosine similarities (like 0.78) can't be added, so we use only each
   chunk's *rank*. Each method gives a chunk `1 / (60 + rank)` points; the
   final score is the sum. A chunk both methods rank well beats one that only
-  one method loves. This is now the default for `search`.
+  one method loves. This is the default for `search`.
 - **Answers from an LLM.** `answer.py` sends the top 5 hybrid chunks to a
   language model, each wrapped in `<source id="path:start-end">`, with
   instructions to use only those sources and cite their ids. The model never
@@ -74,35 +73,17 @@ Read them in pipeline order: `loader.py` → `chunker.py` → `bm25.py` → `vec
   (`--provider claude`, `claude-opus-5-6`) is paid and needs
   `pip install anthropic`. Adding another provider is one function.
 
-## Works on any repo
-
-RepoChat is not tied to one project. Point it at **any local folder or any
-public git URL** and it will index it. The predictive-uncertainty-regression
-repo is only the demo and the evaluation set.
-
-```bash
-python -m repochat stats  https://github.com/expressjs/express
-python -m repochat search /path/to/any/checkout "where is the config loaded"
-```
-
-What happens per language:
-
-| Files | How they are chunked |
-|---|---|
-| C, Python (`.c .h .py`) | One chunk per function/class, via tree-sitter |
-| Any other text file (JS, Java, Go, Markdown, LaTeX, YAML, ...) | 60-line overlapping windows |
-| Binaries, images, CSV/JSON data, lock files, `node_modules/` | Skipped |
-
-Tested on a JavaScript repo (expressjs/express): 215 files, 649 window
-chunks, search works. Adding tree-sitter for another language is a few
-lines in `chunker.py` and makes its chunks function-shaped.
-
 ## Setup
 
 **Python 3.10 or newer is required** (tree-sitter 0.25 doesn't install on
 older versions). Check with `python --version`. Tested on 3.13.
 
-**1. Create a virtual environment and install the packages**
+**1. Get the code, create a virtual environment and install the packages**
+
+```bash
+git clone https://github.com/sanjanganesan-007/RepoChat.git
+cd RepoChat
+```
 
 macOS / Linux:
 ```bash
@@ -169,109 +150,69 @@ embedding model and embeds every chunk. Both are reused afterwards (vectors
 are cached in `.repochat_cache/`), so on a weak connection give the first run
 a few minutes.
 
-## Try it (step 1)
+## Usage
 
-```bash
-# How many files and chunks?
-python -m repochat stats data/pur
-#   17 files -> 75 chunks (35 functions, 8 classes, 13 glue, 19 windows)
+### Web page
 
-# See how one file was split
-python -m repochat chunks data/pur --file src/nn_model.py
-
-# Keyword search (add --show to print each chunk)
-python -m repochat search data/pur "evidence maximisation for alpha and beta"
-#   #1  src/linear_models.py:99-168  BayesianLinearRegression
-
-# A git URL works too (cloned into .repochat_cache/)
-python -m repochat search https://github.com/sanjanganesan-007/predictive-uncertainty-regression "softplus variance"
-
-# Tests (no network needed)
-pytest -q
-```
-
-## Try it (steps 2 and 3)
-
-```bash
-python -m repochat search  data/pur "how is the deep ensemble predictive variance computed"   # hybrid
-python -m repochat search  data/pur "interval coverage metric" --mode vector                 # or bm25
-python -m repochat compare data/pur "how do I reproduce all the figures"                     # all three
-```
-
-## Try it (step 4)
-
-```bash
-python -m repochat ask data/pur "how are the synthetic training and test points sampled"
-# -> Gemini's answer with [src/data.py:53-66]-style citations,
-#    then the 5 sources it was given (* = cited)
-
-python -m repochat ask data/pur "..." --provider claude   # paid alternative
-
-python -m repochat ask data/pur "..." --dry-run   # print the exact prompt, no API call
-```
-
-When an answer is wrong, look at the sources list first. If the right code
-isn't there, retrieval missed it (steps 1-3). If it is there, the prompt or
-the model is at fault (`answer.py`).
-
-## Try it (step 5): the web page
-
-The page is optional and needs one more package, Streamlit (about 63 MB to
-download on Windows on top of the main requirements, mostly `pyarrow` and
-`pandas`):
+Streamlit is an extra install (about 63 MB on Windows, mostly `pyarrow` and `pandas`):
 
 ```bash
 pip install -r requirements-app.txt
 streamlit run app.py
 ```
 
-Then open http://localhost:8501 and paste a GitHub URL (cloned on first use,
-then cached) or a local folder into the sidebar's repo box, for example
-`https://github.com/sanjanganesan-007/predictive-uncertainty-regression`.
-Changing the repo starts a fresh chat. The sidebar also has the model (Gemini or Claude) and how many chunks it reads. Each answer
-has a **Sources** panel showing the exact code the model was given, with the
-cited chunks marked. Set `GEMINI_API_KEY` in the same terminal before
-`streamlit run`, as in Setup step 4.
+Open http://localhost:8501 and paste a GitHub URL or a local folder into the sidebar. Each answer has a **Sources** panel with the exact code the model was given and which chunks it cited. Set `GEMINI_API_KEY` in the same terminal first (setup step 4).
 
-`app.py` has no search or AI logic of its own: it calls the same functions as
-`cli.py`. The index is built once per repo (`@st.cache_resource`) because
-Streamlit reruns the whole script on every click.
+### Command line
 
-## How well does it find the right code?
+```bash
+# Ask a question (needs the Gemini key); --dry-run prints the prompt without calling the API
+python -m repochat ask data/pur "how are the synthetic training and test points sampled"
+python -m repochat ask data/pur "how are the synthetic training and test points sampled" --dry-run
 
-`eval/questions.json` holds 14 hand-written questions about the
-predictive-uncertainty-regression repo, each labelled with the function that
-answers it. `python -m eval.retrieval_eval data/pur` checks where that
-function lands in each method's top 5:
+# Search only, no API key needed; --mode is hybrid (default), bm25 or vector
+python -m repochat search data/pur "interval coverage metric" --mode vector
+python -m repochat compare data/pur "how do I reproduce all the figures"
 
-| Method | Right chunk at #1 | Right chunk in top 5 |
-|---|---|---|
-| BM25 (keywords) | 4 / 14 | 9 / 14 |
-| Vector (meaning) | 8 / 14 | 10 / 14 |
-| **Hybrid (RRF)** | **8 / 14** | **11 / 14** |
+# See how a repo is split up
+python -m repochat stats data/pur
+python -m repochat chunks data/pur --file src/nn_model.py
 
-Hybrid ties vector on #1 and finds the most answers in the top 5, which is
-what matters once the model reads the top 5 (step 4). Three questions are missed
-by every method (e.g. "what loss function trains the neural network" should
-find `gaussian_nll`), a good target for better chunk text later.
+# Any public git URL works in place of a folder
+python -m repochat stats https://github.com/expressjs/express
+```
 
-## Roadmap
+When an answer is wrong, look at its sources first. If the right code isn't there, search missed it; if it is there, the prompt or the model is at fault.
 
-| Step | What | New files |
-|------|------|-----------|
-| 1 ✅ | Load repo, tree-sitter chunking, BM25 search, CLI | `loader.py`, `chunker.py`, `bm25.py`, `cli.py` |
-| 2 ✅ | Embed chunks, vector search, cache the vectors on disk | `vectors.py` |
-| 3 ✅ | Hybrid retrieval: merge BM25 + vector ranks (reciprocal rank fusion), first eval | `hybrid.py`, `eval/` |
-| 4 ✅ | LLM answers from the top chunks, with checked `path:line` citations; Gemini (free) or Claude | `answer.py`, `llm.py` |
-| 5 ✅ | Streamlit chat page with a sources panel | `app.py`, `requirements-app.txt` |
-| 6 | Eval on predictive-uncertainty-regression: ~30 questions with known answer locations; report recall@k for BM25 vs vector vs hybrid | `eval/` |
+### Tests
 
-## Known limitations / good first features
+```bash
+pip install -r requirements-app.txt   # the web page tests need Streamlit
+pytest -q                             # no network or API key needed
+```
 
-- **Exact-name lookups can lose to longer chunks**, because BM25 penalizes
-  long chunks. Good first feature: boost chunks whose `name` equals a query
-  token (try it in `bm25.py`, then add a test).
-- Markdown and LaTeX are chunked by lines, not by headings/sections.
-- Only C and Python are split by function; other languages use line
-  windows. Adding JS/TS/Java/Go is a few lines in `chunker.py` (see the
-  comment there) plus `pip install tree-sitter-<lang>`.
+## Repository layout
+
+```
+app.py                  Streamlit web page
+repochat/
+  loader.py             find source files in a folder or git URL
+  chunker.py            tree-sitter chunks for Python and C, line windows for the rest
+  bm25.py               keyword search
+  vectors.py            local embeddings, cached on disk
+  hybrid.py             reciprocal rank fusion
+  answer.py             prompt, answer and citation check
+  llm.py                Gemini and Claude providers
+  cli.py                command-line interface
+eval/                   labelled questions and the retrieval score script
+tests/                  pytest suite
+```
+
+Each module does one job and starts with a docstring explaining it. To read the code, follow the order above from `loader.py` to `cli.py`.
+
+## Limitations
+
+- Only Python and C are split by function. Other languages use 60-line windows, so their citations are less precise. Adding one takes a few lines in `chunker.py` plus its tree-sitter package.
+- Markdown and LaTeX are split by lines, not by section, so long documents can crowd code out of the results.
+- BM25 penalises long chunks, so searching for an exact function name can rank a shorter chunk first.
+- Each question is answered on its own; the model does not see earlier questions in the chat.
