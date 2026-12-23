@@ -17,6 +17,7 @@ from __future__ import annotations
 import argparse
 from collections import Counter
 
+from repochat.answer import TOP_K
 from repochat.bm25 import BM25Index, SearchResult
 from repochat.chunker import Chunk, chunk_files
 from repochat.hybrid import HybridIndex
@@ -43,11 +44,16 @@ def _print_results(results: list[SearchResult], show: bool) -> None:
 
 
 def cmd_stats(args: argparse.Namespace) -> None:
-    files = load_files(args.repo)
+    skipped: list[str] = []
+    files = load_files(args.repo, skipped)
     chunks = chunk_files(files)
     print(f"{len(files)} files -> {len(chunks)} chunks")
     for kind, n in Counter(c.kind for c in chunks).most_common():
         print(f"  {kind:<9} {n}")
+    if skipped:
+        print("skipped library and build folders:")
+        for folder in skipped:
+            print(f"  {folder}")
 
 
 def cmd_chunks(args: argparse.Namespace) -> None:
@@ -151,7 +157,7 @@ def main() -> None:
     s = sub.add_parser("ask", help="answer a question with an LLM, citing the code")
     s.add_argument("repo")
     s.add_argument("query")
-    s.add_argument("-k", type=int, default=5, help="number of chunks the model reads")
+    s.add_argument("-k", type=int, default=TOP_K, help="number of chunks the model reads")
     s.add_argument("--provider", choices=["gemini", "claude"], default="gemini",
                    help="gemini (free tier, default) or claude (paid)")
     s.add_argument("--dry-run", action="store_true", help="print the prompt, don't call the model")

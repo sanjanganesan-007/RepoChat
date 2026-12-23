@@ -20,7 +20,7 @@ from __future__ import annotations
 
 import streamlit as st
 
-from repochat.answer import answer_question
+from repochat.answer import TOP_K, answer_question
 from repochat.bm25 import BM25Index
 from repochat.chunker import chunk_files
 from repochat.hybrid import HybridIndex
@@ -36,12 +36,16 @@ st.set_page_config(page_title="RepoChat", page_icon="💬", layout="wide")
 
 
 @st.cache_resource(show_spinner=False)
-def build_index(repo: str) -> tuple[HybridIndex, int, int]:
-    """Load, chunk and index a repo once. Returns (index, n_files, n_chunks)."""
-    files = load_files(repo)
+def build_index(repo: str) -> tuple[HybridIndex, int, int, list[str]]:
+    """Load, chunk and index a repo once.
+
+    Returns (index, n_files, n_chunks, skipped_folders).
+    """
+    skipped: list[str] = []
+    files = load_files(repo, skipped)
     chunks = chunk_files(files)
     index = HybridIndex(BM25Index(chunks), VectorIndex(chunks, FastEmbedder()))
-    return index, len(files), len(chunks)
+    return index, len(files), len(chunks), skipped
 
 
 def show_answer(entry: dict) -> None:
@@ -67,7 +71,7 @@ with st.sidebar:
         help="A GitHub URL (cloned once, then cached) or a folder on this PC, e.g. C:\\code\\myrepo",
     ).strip()
     provider = st.selectbox("Model", list(PROVIDERS), help="gemini has a free tier; claude is paid")
-    k = st.slider("Chunks the model reads", min_value=3, max_value=10, value=5)
+    k = st.slider("Chunks the model reads", min_value=3, max_value=10, value=TOP_K)
     if st.button("Clear chat"):
         st.session_state.messages = []
 
@@ -88,11 +92,15 @@ if st.session_state.get("repo") != repo:
 # --- Build (or reuse) the index for this repo ------------------------------
 try:
     with st.spinner(f"Indexing {repo} (the first time takes a while)..."):
-        index, n_files, n_chunks = build_index(repo)
+        index, n_files, n_chunks, skipped = build_index(repo)
 except Exception as e:  # bad path, clone failure, ...: show it, don't crash
     st.error(f"Couldn't load the repository: {e}")
     st.stop()
 st.sidebar.success(f"{n_files} files → {n_chunks} chunks")
+if skipped:
+    with st.sidebar.expander(f"Skipped {len(skipped)} library/build folders"):
+        st.caption("RepoChat can't answer questions about code in these folders.")
+        st.code("\n".join(skipped), language="text")
 
 # --- Chat --------------------------------------------------------------------
 if "messages" not in st.session_state:
@@ -101,7 +109,12 @@ if "messages" not in st.session_state:
 # Redraw the conversation so far (Streamlit reruns the script on every input).
 for entry in st.session_state.messages:
     with st.chat_message(entry["role"]):
-        show_answer(entry) if entry["role"] == "assistant" else st.markdown(entry["text"])
+        # A normal if/else, not a one-line "a if x else b": Streamlit displays
+        # the value of any bare expression, which drew a stray help table here.
+        if entry["role"] == "assistant":
+            show_answer(entry)
+        else:
+            st.markdown(entry["text"])
 
 question = st.chat_input("Ask about the code, e.g. how are the test points sampled?")
 if question:

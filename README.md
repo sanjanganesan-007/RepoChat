@@ -51,7 +51,7 @@ Does search find the code that answers the question? Measured on 14 labelled que
 | Vector (meaning) | 8 / 14 | 10 / 14 |
 | **Hybrid (RRF)** | **8 / 14** | **11 / 14** |
 
-- Hybrid ties vector search for first place and finds the most answers in the top 5, which is what the model reads.
+- Hybrid ties vector search for first place and finds the most answers in the top 5. The model reads the top 8 by default, so it gets a little more than this table measures.
 - All three methods miss the same three questions, for example "what loss function trains the neural network", which should find `gaussian_nll`.
 - This is a small test on one repository, and it scores retrieval only. The correctness of the written answers has not been measured.
 
@@ -61,16 +61,21 @@ Reproduce it with `python -m eval.retrieval_eval data/pur` after the [setup](#se
 
 ```mermaid
 flowchart TD
-    A[GitHub URL or local folder] --> B["loader.py<br/>find text files, skip binaries and data"]
+    A[GitHub URL or local folder] --> B["loader.py<br/>find text files, skip binaries, data and libraries"]
     B --> C["chunker.py<br/>split into functions and classes"]
     C --> D["bm25.py<br/>keyword search"]
     C --> E["vectors.py<br/>meaning search"]
     D --> F["hybrid.py<br/>merge the two rankings"]
     E --> F
-    F -->|top 5 chunks| G["answer.py + llm.py<br/>write the answer, check citations"]
+    F -->|top 8 chunks| G["answer.py + llm.py<br/>write the answer, check citations"]
     G --> H["app.py (web page) or cli.py (terminal)"]
 ```
 
+- **Skipping code the project didn't write.** Folders of copied-in libraries
+  and build output (`node_modules`, `vendor`, `third_party`, STM32's `CMSIS`,
+  `*_HAL_Driver`, `Middlewares` and `Debug`, ...) are left out, because a big
+  library can drown out the project's own code in search. The web page and the
+  `stats` command list what was skipped. The names are in `loader.py`.
 - **Chunking on syntax, not line counts.** tree-sitter parses C and Python
   into a syntax tree. Each top-level function or class becomes one chunk,
   with the comment just above it. Code between functions (includes, globals,
@@ -91,7 +96,7 @@ flowchart TD
   chunk's *rank*. Each method gives a chunk `1 / (60 + rank)` points; the
   final score is the sum. A chunk both methods rank well beats one that only
   one method loves. This is the default for `search`.
-- **Answers from an LLM.** `answer.py` sends the top 5 hybrid chunks to a
+- **Answers from an LLM.** `answer.py` sends the top 8 hybrid chunks to a
   language model, each wrapped in `<source id="path:start-end">`, with
   instructions to use only those sources and cite their ids. The model never
   sees the rest of the repo. The answer's citations are then checked: any id
@@ -244,6 +249,7 @@ Each module does one job and starts with a docstring explaining it. To read the 
 
 ## Limitations
 
+- Library folders are recognised by name, so an unusual name can slip through, and code inside a skipped folder can't be asked about.
 - Only Python and C are split by function. Other languages use 60-line windows, so their citations are less precise. Adding one takes a few lines in `chunker.py` plus its tree-sitter package.
 - Markdown and LaTeX are split by lines, not by section, so long documents can crowd code out of the results.
 - BM25 penalises long chunks, so searching for an exact function name can rank a shorter chunk first.

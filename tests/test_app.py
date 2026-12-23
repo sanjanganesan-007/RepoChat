@@ -63,3 +63,23 @@ def test_question_shows_answer_and_cited_source(app):
     assert any("[calc.py:1-2]" in t for t in texts)
     assert any("calc.py:1-2" in t and "cited" in t for t in texts)
     assert app.code[0].value.startswith("def add")
+
+
+def test_old_questions_redraw_without_a_help_table(app):
+    app.chat_input[0].set_value("how is add computed?").run()
+    app.chat_input[0].set_value("and what does it return?").run()  # redraws the first one
+    assert not app.exception
+    assert [m.name for m in app.chat_message] == ["user", "assistant"] * 2
+    # Streamlit's automatic display of an object shows up as a "help_info" element.
+    assert len(app.get("help_info")) == 0
+
+
+def test_skipped_folders_are_listed(app, tmp_path):
+    assert len(app.sidebar.expander) == 0  # nothing skipped, nothing shown
+    repo = tmp_path / "firmware"
+    (repo / "Middlewares").mkdir(parents=True)
+    (repo / "Middlewares" / "usb.c").write_text("int usb;\n")
+    (repo / "main.c").write_text("int main(void) { return 0; }\n")
+    app.sidebar.text_input[0].set_value(str(repo)).run()
+    assert "Skipped 1" in app.sidebar.expander[0].label
+    assert app.sidebar.code[0].value == "Middlewares"
