@@ -11,6 +11,36 @@ A small, readable RAG (retrieval-augmented generation) system for code. Give it 
 - **Checked citations:** the model may only cite the chunks it was given, and any citation outside them is flagged.
 - **Free to run:** embeddings run on your CPU, and answers use Gemini's free tier by default (Claude is optional).
 
+## Quick start
+
+You need [Python 3.10+](https://www.python.org/downloads/), [Git](https://git-scm.com/downloads) (RepoChat uses it to download repositories) and a free [Gemini API key](https://aistudio.google.com/apikey).
+
+**Windows (Command Prompt)**
+```bat
+git clone https://github.com/sanjanganesan-007/RepoChat.git
+cd RepoChat
+python -m venv .venv
+.venv\Scripts\activate
+pip install -r requirements-app.txt
+set GEMINI_API_KEY=your-key
+streamlit run app.py
+```
+
+**macOS / Linux**
+```bash
+git clone https://github.com/sanjanganesan-007/RepoChat.git
+cd RepoChat
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements-app.txt
+export GEMINI_API_KEY=your-key
+streamlit run app.py
+```
+
+Open http://localhost:8501, paste any public GitHub link into the sidebar and ask a question. The first run takes a few minutes because it downloads the libraries and a ~66 MB embedding model. Use public code only: Gemini's free tier may use what you send to improve Google's products.
+
+For PowerShell, the command line or the optional steps, see [Setup](#setup) and [Usage](#usage).
+
 ## Results
 
 Does search find the code that answers the question? Measured on 14 labelled questions about predictive-uncertainty-regression (18 files, 76 chunks), each marked with the function that answers it:
@@ -75,7 +105,9 @@ flowchart TD
 
 ## Setup
 
-**Python 3.10 or newer is required** (tree-sitter 0.25 doesn't install on
+The same steps in more detail, with the optional ones.
+
+**Git and Python 3.10 or newer are required** (tree-sitter 0.25 doesn't install on
 older versions). Check with `python --version`. Tested on 3.13.
 
 **1. Get the code, create a virtual environment and install the packages**
