@@ -1,6 +1,6 @@
 """Tests for the Streamlit page, run headless with Streamlit's AppTest.
 
-Skipped if Streamlit isn't installed (it's optional: requirements-app.txt).
+Skipped if Streamlit isn't installed.
 A tiny repo, a fake embedder and a fake model keep it offline and fast.
 """
 
@@ -12,7 +12,11 @@ import pytest
 pytest.importorskip("streamlit")
 from streamlit.testing.v1 import AppTest  # noqa: E402
 
-from repochat import llm, vectors  # noqa: E402
+import streamlit as st  # noqa: E402
+
+from repochat import hosted, llm, vectors  # noqa: E402
+from repochat.chunker import chunk_files  # noqa: E402
+from repochat.loader import SourceFile  # noqa: E402
 
 
 class FakeEmbedder:
@@ -83,3 +87,62 @@ def test_skipped_folders_are_listed(app, tmp_path):
     app.sidebar.text_input[0].set_value(str(repo)).run()
     assert "Skipped 1" in app.sidebar.expander[0].label
     assert app.sidebar.code[0].value == "Middlewares"
+
+
+# --- On the public website (REPOCHAT_HOSTED=1) ---------------------------------
+
+
+@pytest.fixture
+def site(monkeypatch, tmp_path):
+    """The page in hosted mode, with a fake download, embedder and model."""
+    keys = []  # the api_key of every call to the model
+
+    def gemini(system, user, api_key=""):
+        keys.append(api_key)
+        return "It is computed in `add` [calc.py:1-2]."
+
+    def fake_load(url):
+        chunks = chunk_files([SourceFile("calc.py", "def add(a, b):\n    return a + b\n")])
+        return chunks, 1, []
+
+    monkeypatch.setenv("REPOCHAT_HOSTED", "1")
+    monkeypatch.setattr(vectors, "FastEmbedder", FakeEmbedder)
+    monkeypatch.setattr(vectors, "VECTOR_CACHE_DIR", tmp_path / "cache")
+    monkeypatch.setattr(hosted, "load_github_chunks", fake_load)
+    monkeypatch.setitem(llm.PROVIDERS, "gemini", gemini)
+    st.cache_resource.clear()  # start with a full daily limit
+    at = AppTest.from_file(str(Path(__file__).parent.parent / "app.py"), default_timeout=60).run()
+    yield at, keys
+    st.cache_resource.clear()
+
+
+def test_site_refuses_local_folders(site, tmp_path):
+    at, _ = site
+    at.sidebar.text_input[0].set_value(str(tmp_path)).run()
+    assert "public GitHub link" in at.error[0].value
+    assert len(at.chat_input) == 0
+    assert len(at.sidebar.selectbox) == 0  # no choice of the paid model
+
+
+def test_site_limits_questions_unless_you_bring_a_key(site, monkeypatch):
+    monkeypatch.setattr(hosted, "QUESTIONS_PER_VISIT", 1)
+    at, keys = site
+    at.sidebar.text_input[0].set_value("https://github.com/a/b").run()
+    at.chat_input[0].set_value("how is add computed?").run()
+    assert not at.exception and not at.error
+    at.chat_input[0].set_value("again?").run()
+    assert "limit is reached" in at.error[0].value
+    assert keys == [""]
+    at.sidebar.text_input[1].set_value("their-key").run()
+    at.chat_input[0].set_value("again?").run()
+    assert not at.exception and not at.error
+    assert keys == ["", "their-key"]
+
+
+def test_site_daily_limit_covers_all_visitors(site, monkeypatch):
+    at, keys = site
+    monkeypatch.setattr(hosted.DailyLimit, "take", lambda self: False)
+    at.sidebar.text_input[0].set_value("https://github.com/a/b").run()
+    at.chat_input[0].set_value("how is add computed?").run()
+    assert "limit is reached" in at.error[0].value
+    assert keys == []

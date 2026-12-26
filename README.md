@@ -21,7 +21,7 @@ git clone https://github.com/sanjanganesan-007/RepoChat.git
 cd RepoChat
 python -m venv .venv
 .venv\Scripts\activate
-pip install -r requirements-app.txt
+pip install -r requirements.txt
 set GEMINI_API_KEY=your-key
 streamlit run app.py
 ```
@@ -32,7 +32,7 @@ git clone https://github.com/sanjanganesan-007/RepoChat.git
 cd RepoChat
 python3 -m venv .venv
 source .venv/bin/activate
-pip install -r requirements-app.txt
+pip install -r requirements.txt
 export GEMINI_API_KEY=your-key
 streamlit run app.py
 ```
@@ -191,14 +191,22 @@ a few minutes.
 
 ### Web page
 
-Streamlit is an extra install (about 63 MB on Windows, mostly `pyarrow` and `pandas`):
-
 ```bash
-pip install -r requirements-app.txt
 streamlit run app.py
 ```
 
 Open http://localhost:8501 and paste a GitHub URL or a local folder into the sidebar. Each answer has a **Sources** panel with the exact code the model was given and which chunks it cited. Set `GEMINI_API_KEY` in the same terminal first (setup step 4).
+
+### Put it online
+
+RepoChat can run as a public site on [Streamlit Community Cloud](https://share.streamlit.io) (free). Create an app from this repository with `app.py` as the main file, and paste this into **Advanced settings → Secrets**:
+
+```toml
+GEMINI_API_KEY = "your-key"
+REPOCHAT_HOSTED = "1"
+```
+
+`REPOCHAT_HOSTED` turns on the rules a public site needs, all in `repochat/hosted.py`: only public GitHub links (never folders on the server), a limit on repository size, and a limit on questions so visitors can't use up the free Gemini quota. Visitors can add their own Gemini key to go past the question limit. Never put a key in a file in the repository.
 
 ### Command line
 
@@ -224,7 +232,7 @@ When an answer is wrong, look at its sources first. If the right code isn't ther
 ### Tests
 
 ```bash
-pip install -r requirements-app.txt   # the web page tests need Streamlit
+pip install -r requirements.txt
 pytest -q                             # no network or API key needed
 ```
 
@@ -240,6 +248,7 @@ repochat/
   hybrid.py             reciprocal rank fusion
   answer.py             prompt, answer and citation check
   llm.py                Gemini and Claude providers
+  hosted.py             safety rules for the public website
   cli.py                command-line interface
 eval/                   labelled questions and the retrieval score script
 tests/                  pytest suite

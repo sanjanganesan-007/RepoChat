@@ -11,5 +11,9 @@ numpy>=1.26
 # Step 4: answers. Gemini (the default) needs no package: it is called with
 # Python's built-in urllib. For --provider claude, also run: pip install anthropic
 
+# Step 5: the web page (the largest download here, about 63 MB on Windows).
+# It is in this file because Streamlit Community Cloud installs only this one.
+streamlit>=1.40
+
 # Dev
 pytest>=8
