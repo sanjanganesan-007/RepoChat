@@ -1,5 +1,7 @@
 # RepoChat: ask questions about any GitHub repository
 
+**[Try it live](https://repochatsanjan.streamlit.app/)**: paste a public GitHub link and ask a question. It may take a minute to wake up if nobody has used it recently.
+
 A small, readable RAG (retrieval-augmented generation) system for code. Give it a GitHub URL or a local folder, ask a question in plain English, and get an answer that cites the exact files and lines it came from.
 
 ![RepoChat explaining how a deep ensemble's variance is computed, citing src/nn_model.py:140-166](docs/images/answer.png)
@@ -199,7 +201,7 @@ Open http://localhost:8501 and paste a GitHub URL or a local folder into the sid
 
 ### Put it online
 
-RepoChat can run as a public site on [Streamlit Community Cloud](https://share.streamlit.io) (free). Create an app from this repository with `app.py` as the main file, and paste this into **Advanced settings → Secrets**:
+The [live site](https://repochatsanjan.streamlit.app/) runs on [Streamlit Community Cloud](https://share.streamlit.io) (free). To host your own copy, create an app from your fork with `app.py` as the main file, and paste this into **Advanced settings → Secrets**:
 
 ```toml
 GEMINI_API_KEY = "your-key"
