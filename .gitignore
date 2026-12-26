@@ -5,3 +5,4 @@ __pycache__/
 .repochat_cache/
 .pytest_cache/
 data/
+.streamlit/secrets.toml

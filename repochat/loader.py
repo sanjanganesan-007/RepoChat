@@ -109,6 +109,10 @@ def load_files(repo: str, skipped: list[str] | None = None) -> list[SourceFile]:
         dirnames[:] = [d for d in dirnames if not is_skipped_dir(d)]
         for fname in filenames:
             full = Path(dirpath) / fname
+            # A symlink is a file that points to another file. In someone else's
+            # repo it could point outside it, at a private file on this computer.
+            if full.is_symlink():
+                continue
             if fname in SKIP_FILENAMES or full.suffix.lower() in SKIP_EXTENSIONS:
                 continue
             if fname.endswith(".min.js"):

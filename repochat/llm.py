@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import socket
 import urllib.error
 import urllib.request
@@ -53,13 +54,20 @@ GEMINI_URL = (
 GEMINI_TIMEOUT = 300
 
 
-def ask_gemini(system: str, user: str) -> str:
-    key = os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY")
+def ask_gemini(system: str, user: str, api_key: str = "") -> str:
+    """Ask Gemini. `api_key` is a visitor's own key on the public site;
+    without it, the key comes from the environment."""
+    key = api_key or os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY") or ""
+    key = key.strip()
     if not key:
         raise LLMError(
             "No Gemini key. Create a free one at https://aistudio.google.com/apikey, "
             "then set GEMINI_API_KEY (Windows cmd: set GEMINI_API_KEY=...)."
         )
+
+    # Stop a badly pasted key here: Python's own error message would print it.
+    if not re.fullmatch(r"[!-~]+", key):
+        raise LLMError("The Gemini key has a space or an odd character in it. Copy it again.")
 
     # The request body: rules go in system_instruction, the sources +
     # question go in one user message.
